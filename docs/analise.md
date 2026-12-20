@@ -1,0 +1,79 @@
+# Página privada de atendimento sobre o MCP oficial da Kommo — análise
+
+Etapa: somente análise e protótipo local (`prototipo/index.html`, dados fictícios, MCP simulado).
+Nada foi escrito na conta Kommo. A ponte `kommo-mcp` da QARA não foi usada nem consultada.
+
+## O que foi verificado na conta (somente leitura, sem abrir mensagens de pacientes)
+
+- Plano Enterprise, fuso America/Sao_Paulo, **um único usuário** ("Clínica Qara") compartilhado pela recepção.
+- Um funil ("Funil de vendas") com as etapas: Leads de entrada → pendente conversão em consulta →
+  TENTATIVA APOS 2 SS → consulta/procedimento agendada → consulta confirmada → nova consulta já marcada →
+  MARCAR EM 2 / 3 / 4 MESES → administrativo; fechadas: PACIENTE RECORRENTE (ganho) e Cancelado e alta (perdido).
+- 13 robôs (Salesbot), 12 ativos, vários ligados a etapas (Leads novos, Consulta agendada, Marcação em 2/3/4 meses,
+  Acompanhamento 1 dia sem resposta, Avaliação Google).
+- Mais de 50 respostas prontas, parte delas modelos de WhatsApp aprovados.
+
+## O que o MCP oficial permite — e o que isso impõe ao desenho
+
+| Necessidade | Ferramenta | Limite que afeta a página |
+|---|---|---|
+| Fila de quem espera resposta | `list_unanswered` | Examina no máximo 250 conversas abertas, ordenadas pelo início, não pela última mensagem. |
+| Conversas de um paciente | `list_conversations` | Só por lead ou por contato. **Não existe listagem de todas as conversas da conta.** |
+| Ler mensagens | `read_messages` | Por conversa, texto. Um mesmo chat é dividido em várias conversas; a encerrada não reabre. |
+| Responder | `prepare_send_message` → `confirm_draft` | Duas etapas obrigatórias; rascunho vale 10 min; só em conversa aberta. **Cota de 500 mensagens/mês pela API.** |
+| Funil hoje | `get_pipeline_brief` | Fotografia do momento, sem histórico. |
+| Conversão e movimentação | `list_events` (`lead_status_changed`, `lead_added`) | Páginas de até 100 eventos; períodos longos exigem muitas chamadas. |
+| Leads parados | `list_stagnant_deals` | "Parado" = sem alteração no lead, não sem contato. |
+| Atualização em tempo real | `subscribe_webhook` | Sem isso, a página só atualiza por consulta periódica. |
+
+Três consequências:
+
+1. **A cota de 500 envios/mês é o maior risco.** Uma recepção com centenas de leads abertos gasta isso em dias.
+   A página serve como complemento (responder a fila de espera), não como substituta do chat do Kommo,
+   a menos que se compre mais envios. Precisa ser decidido antes de construir.
+2. **Um navegador não fala com o MCP diretamente.** É necessário um pequeno servidor que guarde a autorização
+   da Kommo e faça as chamadas; a página fala só com ele. É também onde fica o login privado.
+3. **Mensagens enviadas pela API aparecem no Kommo como "robô".** Como a conta tem um só usuário,
+   quem respondeu precisa ser registrado pela própria página (seletor "Atendente").
+
+## Trabalhar na conversa certa
+
+Riscos concretos e como o protótipo trata cada um:
+
+- Paciente com mais de uma conversa aberta (ex.: WhatsApp no lead novo e Instagram no lead de retorno):
+  a resposta fica bloqueada até a atendente escolher; o histórico da outra fica esmaecido.
+- Conversa encerrada: a página mostra o histórico, mas não deixa responder (o Kommo não reabre).
+- Paciente escreve enquanto a atendente redige: antes de confirmar, a página relê a conversa e exige nova confirmação.
+- Envio para o paciente errado: a tela de revisão mostra paciente, canal, lead/etapa e a última mensagem dele —
+  os mesmos dados que o rascunho do MCP devolve.
+
+## Preservar o fluxo da recepção
+
+A página **só lê e responde**. Não muda etapa, não cria tarefa, não encerra conversa, não dispara robô.
+Mover lead continua sendo feito no Kommo, porque os robôs disparam por etapa e um movimento feito por fora
+poderia mandar mensagens automáticas indevidas. As etapas e seus nomes são usados como estão.
+
+## Relatórios de funil propostos
+
+- Leads por etapa hoje.
+- No período (7/30/90 dias): leads novos e quantos chegaram a agendada, confirmada e cancelado.
+- Movimentações entre etapas.
+- Conversas aguardando resposta agora e maior espera.
+- Leads parados há 14 dias ou mais.
+
+## Pontos em aberto (não verificados)
+
+- Formato exato das respostas de `list_unanswered`, `list_conversations` e `read_messages`: o simulador usa um
+  formato aproximado, porque não li conversas reais de pacientes nesta etapa.
+- Como áudios, fotos e documentos aparecem em `read_messages`.
+- Como o MCP se comporta fora da janela de 24 h do WhatsApp (se recusa ou exige modelo aprovado).
+- Se uma resposta enviada pela API interrompe o robô "Acompanhamento 1 dia sem resposta", como acontece no chat do Kommo.
+- Por que existem vários robôs ativos com função parecida ("Leads novos" ×4, "Marcação em 2 meses" ×2) —
+  não afeta a página, mas vale conferir.
+
+## Protótipo
+
+Abrir `prototipo/index.html` no navegador. O bloco "Simulador do MCP" usa os mesmos nomes e parâmetros das
+ferramentas oficiais; o rodapé mostra cada chamada feita e permite simular paciente respondendo e cota esgotada.
+Testado em navegador automatizado: fila, escolha entre duas conversas, revisão e envio, aviso de mensagem nova,
+recusa por cota e aba Funil, sem erros. Em tela de celular funciona, mas o histórico fica apertado.

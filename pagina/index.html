@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atendimento Qara</title>
+<meta name="claude:search" content="Painel privado de atendimento que lê as conversas de chat e o funil de vendas de uma conta Kommo pelo conector oficial. Mostra quem espera resposta, separa agradecimentos do que pede resposta, abre o histórico completo do paciente e traz relatórios do funil. Parece uma caixa de entrada de atendimento com uma aba de relatórios.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--soft:light-dark(#f3f0eb,#2a2622);
+  --ink:light-dark(#151413,#ece8e2);--muted:light-dark(#5d5852,#a59f97);--line:light-dark(#d5d0c8,#3a3530);
+  --acc:light-dark(#c8371e,#ff7a5c);--acc-soft:light-dark(#f7e2dd,#3a2420);--out:light-dark(#ece7df,#2e2a25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 14px;min-height:40px}
+button.pri{background:var(--ink);border-color:var(--ink);color:var(--panel);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+a{color:var(--acc)}
+.muted{color:var(--muted)}
+.hidden{display:none!important}
+
+header{display:flex;align-items:center;gap:8px 16px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:20px;margin:0;line-height:1.1}
+.pill{font-size:13px;border-radius:999px;padding:3px 10px;background:var(--soft);border:1px solid var(--line)}
+.pill.real{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.pill.demo{background:var(--acc-soft);color:var(--acc);border-color:transparent;font-weight:600}
+nav{display:flex;gap:4px}
+nav button{border-color:transparent;background:transparent}
+nav button[aria-selected=true]{background:var(--soft);border-color:var(--line);font-weight:600}
+.grow{flex:1}
+.upd{font-size:13px;color:var(--muted)}
+
+main{flex:1;min-height:0;display:flex}
+#gate{margin:auto;max-width:520px;padding:32px 20px;text-align:center}
+#gate h2{font-size:32px;line-height:1.05;margin:0 0 12px}
+#gate .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+
+#inbox{flex:1;display:grid;grid-template-columns:330px minmax(0,1fr) 280px;min-height:0}
+.col{min-height:0;display:flex;flex-direction:column;background:var(--panel)}
+.col+.col{border-left:1px solid var(--line)}
+.colhead{padding:12px;border-bottom:1px solid var(--line)}
+form.search{display:flex;gap:6px}
+form.search input{flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:16px}
+.hint{font-size:13px;color:var(--muted);margin:8px 0 0}
+#list{overflow:auto;flex:1}
+.group{font-size:13px;font-weight:600;padding:12px 12px 6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.group button{font-size:13px;min-height:32px;padding:4px 10px}
+.item{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 12px;background:var(--panel)}
+.item[aria-current=true]{background:var(--soft);box-shadow:inset 3px 0 var(--acc)}
+.item .top{display:flex;justify-content:space-between;gap:8px}
+.item b{font-weight:600}
+.item .wait{font-size:13px;color:var(--acc);white-space:nowrap;font-variant-numeric:tabular-nums}
+.item.done .wait{color:var(--muted)}
+.item .prev{color:var(--muted);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.chip{font-size:13px;padding:0 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line);white-space:nowrap}
+
+#thread{background:var(--bg)}
+.target{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 16px}
+.target h2{font-size:22px;margin:0 0 4px;line-height:1.1}
+.banner{margin:8px 0 0;padding:8px 10px;border-radius:8px;font-size:14px;background:var(--acc-soft);color:var(--ink)}
+.banner b{color:var(--acc)}
+.banner ul{margin:6px 0 0;padding-left:18px}
+.msgs{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:6px}
+.sep{align-self:center;font-size:13px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:2px 12px;margin:10px 0 2px;text-align:center}
+.more{align-self:center;font-size:13px;min-height:32px;padding:4px 10px}
+.msg{max-width:72%;padding:8px 11px;border-radius:12px;background:var(--panel);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+.msg.out{align-self:flex-end;background:var(--out)}
+.msg i{color:var(--muted)}
+.msg small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.reply{background:var(--panel);border-top:1px solid var(--line);padding:12px 16px;font-size:14px}
+.reply .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.btnlink{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border-radius:8px;background:var(--ink);color:var(--panel);text-decoration:none;font-weight:600}
+.empty{margin:auto;color:var(--muted);text-align:center;padding:24px;max-width:360px}
+.err{margin:16px;padding:12px;border-radius:8px;background:var(--acc-soft)}
+.err b{color:var(--acc)}
+
+#lead{padding:12px 14px;overflow:auto}
+#lead h3{font-size:13px;color:var(--muted);margin:14px 0 4px;font-weight:600}
+#lead h3:first-child{margin-top:0}
+#lead p{margin:0 0 4px}
+.note{font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:8px;margin-top:14px}
+
+#funnel{flex:1;overflow:auto;padding:20px 16px 40px}
+.wrap{max-width:1100px;margin:0 auto}
+.fhead h2{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px}
+.fhead p{margin:0 0 14px;color:var(--muted);max-width:70ch}
+.seg{display:flex;gap:4px;flex-wrap:wrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:600}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border-top:2px solid var(--ink);border-bottom:1px solid var(--line);margin:16px 0}
+.fig{padding:12px 12px 12px 0}
+.fig b{display:block;font-size:34px;line-height:1.1}
+.fig b small{font-size:15px;color:var(--muted);font-weight:400}
+.fig span{font-size:14px;color:var(--muted)}
+.fig.acc b{color:var(--acc)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:14px}
+.card h3{font-size:18px;margin:0 0 2px}
+.src{font-size:13px;color:var(--muted);margin:0 0 12px}
+.src code{font-size:13px}
+.bars{display:grid;grid-template-columns:minmax(120px,260px) minmax(0,1fr) 52px;gap:6px 12px;align-items:center;font-size:15px}
+.track{height:16px;background:var(--soft);border-radius:3px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--ink)}
+.track i.c{background:var(--muted)}
+.track i.a{background:var(--acc)}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 14px}
+.loading{color:var(--muted);padding:16px}
+
+@media(max-width:980px){#inbox{grid-template-columns:280px minmax(0,1fr)}#lead{display:none}}
+@media(max-width:640px){
+  #inbox{grid-template-columns:1fr;grid-template-rows:minmax(200px,38vh) minmax(0,1fr)}
+  .col+.col{border-left:0;border-top:1px solid var(--line)}
+  .msg{max-width:92%}
+  .bars{grid-template-columns:minmax(0,1fr) 44px}.bars .track{grid-column:1/-1;order:3}
+  table{font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){.item,button{transition:background .15s}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Atendimento Qara</h1>
+  <span class="pill" id="conn">Conectando…</span>
+  <nav role="tablist" aria-label="Seções">
+    <button role="tab" id="tab-inbox" aria-selected="true">Conversas</button>
+    <button role="tab" id="tab-funnel" aria-selected="false">Funil</button>
+  </nav>
+  <span class="grow"></span>
+  <span class="upd" id="upd"></span>
+  <button id="refresh" disabled>Atualizar</button>
+</header>
+
+<main>
+  <section id="gate">
+    <h2>Ligando à Kommo</h2>
+    <p id="gate-msg" class="muted">Pedindo ao Claude acesso ao conector oficial da Kommo. Na primeira vez, o Claude pergunta se esta página pode usá-lo.</p>
+    <div class="row">
+      <button id="retry" class="hidden">Tentar de novo</button>
+      <button id="demo">Ver com dados fictícios</button>
+    </div>
+  </section>
+
+  <section id="inbox" class="hidden">
+    <div class="col">
+      <div class="colhead">
+        <form class="search" id="search" role="search">
+          <input id="q" type="search" placeholder="Nome ou telefone" aria-label="Buscar paciente por nome ou telefone" autocomplete="off">
+          <button type="submit">Buscar</button>
+        </form>
+        <p class="hint" id="list-hint"></p>
+      </div>
+      <div id="list"></div>
+    </div>
+    <div class="col" id="thread"><div class="empty">Escolha um paciente na fila ou busque pelo nome.</div></div>
+    <div class="col" id="lead"></div>
+  </section>
+
+  <section id="funnel" class="hidden"><div class="wrap" id="funnel-body"></div></section>
+</main>
+
+<!-- =====================================================================
+     SIMULADOR DO MCP OFICIAL DA KOMMO (modo "dados fictícios")
+     Mesmas ferramentas, parâmetros e formatos de resposta que o conector
+     devolve na conta real (conferido em 20/12/2026), só para leitura.
+     Suposições: o código de canal "instagram" e o formato de open_tasks.
+     ===================================================================== -->
+<script>
+function createKommoSimulator() {
+  const MIN = 6e4, H = 36e5, D = 864e5, T = Date.now();
+  const iso = t => new Date(t).toISOString();
+  let seed = 20261220;
+  const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const P = 'Funil de vendas', USER = 'Clínica (simulada)', BASE = 'https://exemplo.kommo.com';
+  const ST = [[0, 'Leads de entrada', 'incoming'], [101, 'pendente conversão em consulta', 'open'], [102, 'TENTATIVA APOS 2 SS', 'open'],
+    [103, 'consulta/procedimento agendada', 'open'], [104, 'consulta confirmada', 'open'], [105, 'nova consulta já marcada', 'open'],
+    [106, 'MARCAR EM 2 MESES', 'open'], [107, 'MARCAR EM 3 MESES', 'open'], [108, 'MARCAR EM 4 MESES', 'open'],
+    [109, 'administrativo', 'open'], [142, 'PACIENTE RECORRENTE', 'won'], [143, 'Cancelado e alta', 'lost']]
+    .map(([id, name, kind]) => ({ id, name, kind }));
+  const sname = id => ST.find(s => s.id === id).name;
+  const contacts = { 1: 'Marina Albuquerque', 2: 'Rogério Tavares', 3: 'Helena Prado', 4: 'Caio Mendonça', 5: 'Lúcia Ferraz',
+    6: 'Otávio Brandão', 7: 'Beatriz Nogueira', 8: 'Sérgio Lima', 9: 'Paula Rezende' };
+  const leads = [
+    { id: 9001, c: 1, name: 'Marina — unhas', st: 101, tags: ['esp:unhas', 'unid:rio'], up: T - 3 * H, tasks: [] },
+    { id: 9002, c: 2, name: 'Rogério — pele', st: 103, tags: ['esp:pele'], up: T - D, tasks: [{ id: 1, text: 'Confirmar consulta de quinta', complete_till: iso(T + D) }] },
+    { id: 9003, c: 3, name: 'Helena — cabelo', st: 101, tags: ['esp:cabelo'], up: T - 50 * MIN, tasks: [] },
+    { id: 9004, c: 3, name: 'Helena — retorno', st: 107, tags: ['retorno'], up: T - 95 * D, tasks: [] },
+    { id: 9005, c: 4, name: 'Caio — estética', st: 102, tags: ['esp:estética'], up: T - 2 * D, tasks: [] },
+    { id: 9006, c: 5, name: 'Lúcia — nota fiscal', st: 109, tags: ['administrativo'], up: T - 26 * H, tasks: [] },
+    { id: 9007, c: 6, name: 'Otávio — pele', st: 143, tags: [], up: T - 30 * D, tasks: [] },
+    { id: 9008, c: 7, name: 'Beatriz — pediatria', st: 104, tags: ['esp:pediatria'], up: T - 5 * H, tasks: [] },
+    { id: 9009, c: 8, name: 'Lead #9009', st: 108, tags: ['Clínica'], up: T - 19 * H, tasks: [] },
+    { id: 9010, c: 9, name: 'Lead #9010', st: 108, tags: ['Clínica'], up: T - 2 * D, tasks: [] },
+  ];
+  const talks = [[501, 1, 9001, 'waba', 1, 2 * D], [502, 2, 9002, 'waba', 0, 9 * D, 7 * D], [503, 2, 9002, 'waba', 1, D],
+    [504, 3, 9003, 'waba', 1, D], [505, 3, 9004, 'instagram', 1, 3 * H], [506, 4, 9005, 'waba', 1, 6 * D],
+    [507, 5, 9006, 'waba', 1, 26 * H], [508, 6, 9007, 'waba', 0, 40 * D, 30 * D], [509, 7, 9008, 'instagram', 1, 12 * D],
+    [510, 8, 9009, 'waba', 1, 2 * D], [511, 9, 9010, 'waba', 1, 3 * D]]
+    .map(([id, c, lead, channel, open, a, cl]) => ({ id, c, lead, channel, open: !!open, at: T - a, closed: cl ? T - cl : null }));
+  const msgs = []; let mid = 1;
+  const m = (talk, dir, a, text, author, kind) => msgs.push({ id: 'sim-' + mid++, talk, dir, at: T - a, text, author, kind: kind || 'text' });
+  m(501, 'in', 2 * D, 'Oi, vi o perfil de vocês. Atendem micose de unha?');
+  m(501, 'out', 2 * D - 20 * MIN, 'Olá, Marina! Atendemos sim. Prefere Rio ou São Paulo?', 'Salesbot');
+  m(501, 'in', 3 * H, 'Rio. Tem horário essa semana?');
+  m(502, 'in', 9 * D, 'Boa tarde, queria marcar uma avaliação de pele.');
+  m(502, 'out', 9 * D - H, 'Boa tarde, Rogério! Temos quinta às 15h. Pode ser?', USER);
+  m(502, 'in', 9 * D - 2 * H, 'Pode sim, obrigado.');
+  m(503, 'out', D, 'Olá! Lembrete da sua consulta de quinta. Podemos confirmar?', 'Salesbot');
+  m(503, 'in', 22 * H, 'Vou precisar remarcar, surgiu uma viagem.');
+  m(504, 'in', D, 'Olá, estou com muita queda de cabelo. Qual o valor da consulta?');
+  m(504, 'out', D - 30 * MIN, 'Olá, Helena! Posso te passar os valores e horários. Qual cidade?', 'Salesbot');
+  m(504, 'in', 50 * MIN, 'Rio de Janeiro');
+  m(505, 'in', 3 * H, 'Oi! Recebi a mensagem do retorno, quero agendar sim.');
+  m(506, 'in', 6 * D, 'Quanto custa a aplicação de toxina?');
+  m(506, 'out', 6 * D - H, 'Olá, Caio! O valor depende da avaliação. Posso te explicar como funciona?', USER);
+  m(506, 'out', 2 * D, 'Caio, conseguimos te ajudar com o agendamento?', 'Salesbot');
+  m(507, 'out', 27 * H, null, 'WhatsApp Business', 'file');
+  m(507, 'in', 26 * H, 'Preciso da nota fiscal no CPF do meu marido para o reembolso. Consegue reemitir?');
+  m(508, 'in', 40 * D, 'Quero cancelar, obrigado.');
+  m(508, 'out', 40 * D - H, 'Tudo bem, Otávio. Ficamos à disposição.', USER);
+  m(509, 'in', 12 * D, 'Boa noite, atendem crianças?');
+  m(509, 'out', 12 * D - 2 * H, 'Atendemos sim! Qual a idade?', USER);
+  m(509, 'in', 5 * H + 10 * MIN, 'Confirmada a consulta de amanhã!');
+  m(509, 'out', 5 * H, 'Perfeito, Beatriz. Até amanhã!', USER);
+  m(510, 'out', 21 * H, 'Muito obrigado por confiar na clínica! De 0 a 10, como você avalia o atendimento?', 'Salesbot');
+  m(510, 'in', 20 * H, '10');
+  m(510, 'out', 20 * H - 5 * MIN, 'Obrigada, Sérgio!', USER);
+  m(510, 'in', 19 * H, 'Ok, obrigado!');
+  m(511, 'out', 2 * D + H, null, 'WhatsApp Business', 'file');
+  m(511, 'in', 2 * D, 'Obrigada');
+
+  // 90 dias de histórico do funil, no padrão observado na conta real.
+  const events = []; let lid = 30000;
+  for (let day = 90; day >= 0; day--) {
+    const n = 2 + Math.floor(rnd() * 4);
+    for (let i = 0; i < n; i++) {
+      const id = lid++; let at = T - day * D - Math.floor(rnd() * 10 * H); if (at >= T) continue;
+      events.push({ type: 'lead_added', id, at });
+      let from = 0;
+      const go = (to, delay) => { const t = at + delay; if (t >= T) return false; events.push({ type: 'lead_status_changed', id, at: t, from, to }); at = t; from = to; return true; };
+      const r = rnd();
+      if (r < .32) { if (go(101, (.1 + rnd() * 2) * D)) { if (rnd() < .3) { if (go(102, (10 + rnd() * 5) * D) && rnd() < .5) go(143, (5 + rnd() * 10) * D); } else if (rnd() < .25) go(108, (3 + rnd() * 10) * D); } }
+      else if (r < .62) go(108, (.2 + rnd() * 4) * D);
+      else if (r < .70) go(102, (.5 + rnd() * 3) * D);
+      else if (r < .77) go(109, (.1 + rnd()) * D);
+      else if (r < .82) { if (go(105, (.1 + rnd()) * D)) go(108, (3 + rnd() * 5) * D); }
+      else if (r < .85) { if (go(103, (.5 + rnd() * 2) * D) && rnd() < .6) go(104, (1 + rnd() * 3) * D); }
+    }
+  }
+  events.sort((a, b) => b.at - a.at);
+  const evOut = (e, i) => e.type === 'lead_added'
+    ? { created_at: iso(e.at), created_by: 'robot or integration', entity_id: e.id, entity_type: 'lead', id: 'sim-ev-' + i, name: 'New lead created', type: 'lead_added' }
+    : { after: P + ' / ' + sname(e.to), before: P + ' / ' + sname(e.from), created_at: iso(e.at), created_by: USER, entity_id: e.id, entity_type: 'lead', id: 'sim-ev-' + i, name: 'Sales stage changed', type: 'lead_status_changed' };
+  const stale = Array.from({ length: 60 }, (_, i) => ({ id: 21000 + i, st: [101, 101, 108, 102, 109][i % 5], idle: 190 - i * 3 }));
+  const COUNTS = { 101: 41, 102: 7, 103: 3, 104: 1, 105: 4, 106: 3, 107: 6, 108: 96, 109: 15, 142: 1, 143: 70 };
+
+  const leadOut = l => ({ contact_ids: [l.c], created_at: iso(l.up - 3 * D), has_open_task: l.tasks.length > 0, id: l.id, is_closed: l.st >= 142,
+    main_contact_id: l.c, name: l.name, pipeline: P, pipeline_id: 1, price: 0, responsible: USER, stage: sname(l.st), stage_id: l.st, tags: l.tags,
+    updated_at: iso(l.up), url: BASE + '/leads/detail/' + l.id });
+  const talkOut = x => {
+    const last = msgs.filter(q => q.talk === x.id).sort((a, b) => b.at - a.at)[0];
+    const o = { channel: x.channel, contact_id: x.c, created_at: iso(x.at), id: x.id, is_open: x.open, is_read: !x.open, status: x.open ? 'in_work' : 'closed', updated_at: iso(x.closed || (last ? last.at : x.at)) };
+    if (x.open) { o.entity_id = x.lead; o.entity_type = 'lead'; }
+    return o;
+  };
+  const msgOut = q => {
+    const inc = q.dir === 'in';
+    const o = { author: inc ? contacts[talks.find(x => x.id === q.talk).c] : q.author, author_type: inc ? 'external' : /bot|Business/.test(q.author) ? 'bot' : 'internal',
+      created_at: iso(q.at), delivery_status: inc ? 'sent' : 'seen', direction: inc ? 'incoming' : 'outgoing', id: q.id, kind: q.kind };
+    if (q.kind === 'text') o.text = q.text; else o.has_attachment = true;
+    return o;
+  };
+  const page = (list, limit, pg) => { const s = (pg - 1) * limit, part = list.slice(s, s + limit), more = s + limit < list.length; return { part, more, out: more ? { has_more: true, next_page: pg + 1, page: pg } : { has_more: false, page: pg } }; };
+
+  const tools = {
+    get_account_context: () => ({ name: 'Clínica (simulada)', subdomain: 'exemplo', url: BASE, timezone: 'America/Sao_Paulo', now: iso(Date.now()), plan: { name: 'Enterprise', status: 'paid' } }),
+    get_pipeline_brief: () => {
+      const stages = ST.filter(s => s.kind !== 'incoming').map(s => ({ count: COUNTS[s.id], id: s.id, kind: s.kind, name: s.name, sum: 0 }));
+      const sum = k => stages.filter(s => s.kind === k).reduce((a, s) => a + s.count, 0);
+      return { currency: 'BRL', lost: { count: sum('lost'), sum: 0 }, open: { count: sum('open'), sum: 0 }, won: { count: sum('won'), sum: 0 },
+        note: 'Incoming leads are not counted: list_unsorted lists them.', pipeline: P, pipeline_id: 1, scanned: stages.reduce((a, s) => a + s.count, 0), stages, truncated: false };
+    },
+    list_unanswered: ({ max_conversations = 50 } = {}) => {
+      const open = talks.filter(x => x.open);
+      const conversations = open.slice(0, max_conversations).map(x => ({ x, last: msgs.filter(q => q.talk === x.id).sort((a, b) => b.at - a.at)[0] }))
+        .filter(o => o.last && o.last.dir === 'in').sort((a, b) => a.last.at - b.last.at)
+        .map(({ x, last }) => ({ channel: x.channel, contact_id: x.c, conversation_id: x.id, entity_id: x.lead, entity_type: 'lead', is_read: false,
+          last_message: last.text && last.text.length > 200 ? last.text.slice(0, 200) + '…' : (last.text || ''), waiting_since: iso(last.at) }));
+      return { checked: Math.min(max_conversations, open.length), conversations, mode: 'last_message', truncated: open.length > max_conversations };
+    },
+    list_conversations: ({ contact_id, entity_type, entity_id, limit = 50, page: pg = 1 } = {}) => {
+      const list = talks.filter(x => contact_id ? x.c === contact_id : entity_type === 'leads' ? x.lead === entity_id && x.open : entity_type === 'contacts' && x.c === entity_id)
+        .sort((a, b) => b.at - a.at).map(talkOut);
+      const p = page(list, limit, pg); return { conversations: p.part, ...p.out };
+    },
+    read_messages: ({ talk_id, limit = 50, page: pg = 1 }) => {
+      if (!talks.some(x => x.id === talk_id)) return { code: 'not_found', message: 'Conversa não encontrada.' };
+      const list = msgs.filter(q => q.talk === talk_id).sort((a, b) => b.at - a.at).map(msgOut);
+      const p = page(list, limit, pg); return { messages: p.part, ...p.out, talk_id };
+    },
+    get_lead_context: ({ id }) => {
+      const l = leads.find(x => x.id === id); if (!l) return { code: 'not_found', message: 'Lead não encontrado.' };
+      const [first_name, ...rest] = contacts[l.c].split(' ');
+      return { contacts: [{ id: l.c, name: contacts[l.c], first_name, last_name: rest.join(' '), lead_ids: leads.filter(x => x.c === l.c).map(x => x.id), url: BASE + '/contacts/detail/' + l.c }],
+        conversations: talks.filter(x => x.lead === id && x.open).map(talkOut), lead: leadOut(l), open_tasks: l.tasks, recent_notes: [] };
+    },
+    search_leads: ({ query = '', limit = 50, page: pg = 1 } = {}) => {
+      const q = query.toLowerCase().trim();
+      const list = leads.filter(l => !q || l.name.toLowerCase().includes(q) || contacts[l.c].toLowerCase().includes(q)).sort((a, b) => b.up - a.up).map(leadOut);
+      const p = page(list, limit, pg); return { leads: p.part, ...p.out };
+    },
+    list_events: ({ types, from, limit = 50, page: pg = 1 } = {}) => {
+      const f = from ? Date.parse(from.length === 10 ? from + 'T00:00:00-03:00' : from) : 0;
+      const list = events.filter(e => e.at >= f && (!types || types.includes(e.type))).map(evOut);
+      const p = page(list, Math.min(limit, 100), pg); return { events: p.part, ...p.out };
+    },
+    list_stagnant_deals: ({ days_without_update = 14, limit = 50, page: pg = 1 } = {}) => {
+      const list = stale.filter(s => s.idle >= days_without_update).map(s => ({ contact_ids: [], created_at: iso(T - (s.idle + 10) * D), days_idle: s.idle, has_open_task: false,
+        id: s.id, is_closed: false, name: 'Lead #' + s.id, pipeline: P, pipeline_id: 1, price: 0, responsible: USER, stage: sname(s.st), stage_id: s.st, tags: [],
+        updated_at: iso(T - s.idle * D), url: BASE + '/leads/detail/' + s.id }));
+      const p = page(list, limit, pg); return { leads: p.part, ...p.out, note: 'updated_at is the last change of the lead record, not the last contact with the client.' };
+    },
+  };
+  return {
+    async call(name, args = {}) {
+      if (!tools[name]) throw Object.assign(new Error('Ferramenta fora do simulador: ' + name), { code: 'not_in_manifest' });
+      await new Promise(r => setTimeout(r, 80 + Math.random() * 160));
+      return JSON.parse(JSON.stringify(tools[name](args)));
+    },
+  };
+}
+</script>
+
+<script>
+{
+  const SERVER = 'Kommo'; // conector oficial; nunca o "Kommo MCP" da ponte
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = s => s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const ago = s => { const m = Math.max(0, Math.round((Date.now() - Date.parse(s)) / 6e4)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
+  const dur = ms => ms == null ? '—' : ms < 36e5 ? Math.round(ms / 6e4) + ' min' : ms < 864e5 ? Math.round(ms / 36e5) + ' h' : (ms / 864e5).toFixed(1).replace('.', ',') + ' d';
+  const CH = { waba: 'WhatsApp', whatsapp: 'WhatsApp', instagram: 'Instagram', facebook: 'Facebook', telegram: 'Telegram', viber: 'Viber' };
+  const ch = c => CH[c] || c || 'chat';
+  const https = u => typeof u === 'string' && u.startsWith('https://') ? u : null;
+  const stageOf = s => { s = String(s ?? ''); const i = s.indexOf(' / '); return i < 0 ? (s || '—') : s.slice(i + 3); };
+  const ENTRADA = 'Leads de entrada';
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+
+  const S = { mode: null, view: 'inbox', queue: [], meta: null, showDone: false, search: null, contact: null, leadHint: null, thread: null, seq: 0, days: 30, fseq: 0 };
+
+  /* ---------------- conexão ---------------- */
+  class Refusal extends Error { constructor(code, msg, retryable) { super(msg || code); this.code = code; this.retryable = !!retryable; } }
+  const ERR = {
+    needs_reauth: 'A conexão com a Kommo expirou. Reconecte o conector Kommo em claude.ai › Configurações › Conectores.',
+    server_not_connected: 'O conector Kommo não está conectado nesta conta do Claude. Verifique em claude.ai › Configurações › Conectores.',
+    selection_required: 'Há mais de um conector chamado Kommo. Escolha qual usar no aviso do Claude e tente de novo.',
+    not_in_manifest: 'Esta página não tem permissão para usar o conector Kommo. Libere no aviso do Claude.',
+    consent_required: 'Esta página ainda não tem permissão para usar o conector Kommo. Libere no aviso do Claude.',
+    blocked_by_policy: 'Esta leitura da Kommo não está disponível para esta página.',
+    approval_required: 'O Claude pediu sua aprovação para esta leitura e ela não foi dada.',
+    server_unavailable: 'A Kommo não respondeu agora. Tente de novo em instantes.',
+  };
+  const errText = e => (e instanceof Refusal && ERR[e.code]) || (e && e.message) || 'Erro inesperado.';
+  const errBox = (e, what) => `<div class="err" role="alert"><b>Não foi possível ${esc(what || 'carregar')}.</b><br>${esc(errText(e))}</div>`;
+  const asJson = x => { if (typeof x !== 'string') return x; try { return JSON.parse(x); } catch { return x; } };
+
+  function realApi(m) {
+    return {
+      async call(tool, input = {}) {
+        let r;
+        try { r = await m.callTool(SERVER, tool, input); }
+        catch (e) {
+          const code = (e && e.code) || 'upstream_error';
+          if (code === 'tool_error') {
+            const text = e.result && Array.isArray(e.result.content) ? (e.result.content.find(b => b.type === 'text') || {}).text : null;
+            const j = asJson(text);
+            if (j && j.message) throw new Refusal(j.code || code, j.message);
+          }
+          throw new Refusal(code, e && e.message, e && e.retryable);
+        }
+        const p = asJson(r.payload !== undefined ? r.payload : ((r.content || []).find(b => b.type === 'text') || {}).text);
+        if (p && typeof p === 'object' && !Array.isArray(p) && typeof p.code === 'string' && typeof p.message === 'string') throw new Refusal(p.code, p.message);
+        return p;
+      },
+    };
+  }
+  function simApi() {
+    const s = createKommoSimulator();
+    return { async call(t, a) { const p = await s.call(t, a); if (p && p.code && p.message) throw new Refusal(p.code, p.message); return p; } };
+  }
+  let api = null;
+  const pool = (() => { let active = 0; const q = []; const next = () => { if (active >= 4 || !q.length) return; active++; const [f, ok, ko] = q.shift(); f().then(ok, ko).finally(() => { active--; next(); }); }; return f => new Promise((ok, ko) => { q.push([f, ok, ko]); next(); }); })();
+  const call = (t, a) => pool(() => api.call(t, a || {}));
+  const leadCache = new Map();
+  const leadCtx = id => { if (!leadCache.has(id)) leadCache.set(id, call('get_lead_context', { id }).catch(e => { leadCache.delete(id); throw e; })); return leadCache.get(id); };
+  const contactName = (ctx, cid) => { const cs = (ctx && ctx.contacts) || []; const c = cs.find(x => x.id === cid) || cs[0]; return c ? (c.name || [c.first_name, c.last_name].filter(Boolean).join(' ') || 'Contato ' + c.id) : 'Contato ' + cid; };
+
+  function setConn(text, cls) { $('conn').textContent = text; $('conn').className = 'pill ' + (cls || ''); }
+  function gate(msg, canRetry) { $('gate').classList.remove('hidden'); $('inbox').classList.add('hidden'); $('funnel').classList.add('hidden'); $('gate-msg').textContent = msg; $('retry').classList.toggle('hidden', !canRetry); }
+
+  async function connect() {
+    setConn('Conectando…');
+    gate('Pedindo ao Claude acesso ao conector oficial da Kommo. Na primeira vez, o Claude pergunta se esta página pode usá-lo.', false);
+    if (!window.claude || typeof window.claude.use !== 'function') { setConn('Sem conexão'); return gate('Abra esta página pelo Claude para ligá-la à Kommo. Fora do Claude, só os dados fictícios funcionam.', false); }
+    const m = await window.claude.use('mcp');
+    if (S.mode) return;
+    if (!m) { setConn('Sem conexão'); return gate('Esta visualização não tem acesso aos conectores do Claude. Abra a página pelo claude.ai com sua conta.', true); }
+    api = realApi(m);
+    try {
+      const acc = await call('get_account_context');
+      if (S.mode) return;
+      S.mode = 'real';
+      setConn('Kommo · ' + (acc && acc.name ? acc.name : 'conectado'), 'real');
+      start();
+    } catch (e) { api = null; setConn('Sem conexão'); gate(errText(e), true); }
+  }
+  $('retry').onclick = connect;
+  $('demo').onclick = () => { S.mode = 'demo'; api = simApi(); setConn('Dados fictícios', 'demo'); start(); };
+
+  function start() {
+    $('gate').classList.add('hidden'); $('refresh').disabled = false;
+    showView(location.hash === '#funil' ? 'funnel' : 'inbox');
+    loadQueue(false);
+  }
+
+  /* ---------------- fila ---------------- */
+  const COURTESY = new Set(('ok okay oki okk obrigado obrigada obrigadao obrigados obrigadas obg obgd brigado brigada muito muitissimo valeu vlw tudo certo certinho ' +
+    'entendi perfeito combinado eu q que agradeco agradecemos nos gracias muchas thanks thank you ta bom beleza blz show nao de nada otimo pelo retorno ah imagina disponha joia e').split(' '));
+  function probablyDone(text) {
+    const t = String(text || '').trim();
+    if (!t) return false; // anexo sem texto: pode pedir resposta
+    const words = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, ' ').trim().split(' ').filter(Boolean);
+    if (!words.length) return true; // só emoji ou pontuação
+    return words.length <= 6 && words.every(w => COURTESY.has(w));
+  }
+  let raf = 0; const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderList(); }); };
+
+  async function loadQueue(manual) {
+    if (manual) leadCache.clear();
+    if (!S.queue.length) $('list').innerHTML = '<p class="loading">Lendo a fila da Kommo…</p>';
+    let r;
+    try { r = await call('list_unanswered', { max_conversations: 250 }); }
+    catch (e) { $('list').innerHTML = errBox(e, 'ler a fila'); return; }
+    S.meta = { truncated: !!r.truncated, checked: r.checked, mode: r.mode, note: r.note };
+    S.queue = (r.conversations || []).map(c => ({ talk: c.conversation_id, contact: c.contact_id, lead: c.entity_type === 'lead' ? c.entity_id : null,
+      channel: c.channel, since: c.waiting_since, text: c.last_message || '', done: probablyDone(c.last_message), name: null, stage: null }));
+    $('upd').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    renderList();
+    for (const q of S.queue) {
+      if (!q.lead) { q.name = 'Contato ' + q.contact; continue; }
+      leadCtx(q.lead).then(x => { q.name = contactName(x, q.contact); q.stage = x.lead && x.lead.stage; later(); }, () => { q.name = 'Contato ' + q.contact; later(); });
+    }
+  }
+
+  function itemHtml(q) {
+    return `<button class="item${q.done ? ' done' : ''}" data-contact="${esc(q.contact)}" data-lead="${esc(q.lead || '')}" aria-current="${q.contact === S.contact}">
+      <span class="top"><b>${q.name ? esc(q.name) : '<span class="muted">Carregando…</span>'}</b><span class="wait">há ${esc(ago(q.since))}</span></span>
+      <div class="prev">${q.text ? esc(q.text) : '<i>anexo ou mensagem sem texto</i>'}</div>
+      <div class="chips"><span class="chip">${esc(ch(q.channel))}</span>${q.stage ? `<span class="chip">${esc(q.stage)}</span>` : ''}</div></button>`;
+  }
+  function renderList() {
+    if (S.search) return renderSearch();
+    const need = S.queue.filter(q => !q.done), done = S.queue.filter(q => q.done);
+    const meta = S.meta || {};
+    $('list-hint').textContent = (meta.mode && meta.mode !== 'last_message' ? 'A Kommo listou conversas não lidas, não as sem resposta. ' : '') +
+      (meta.truncated ? `Fila das ${meta.checked} conversas abertas mais recentes; as mais antigas não aparecem.` : 'O paciente escreveu por último; quem espera há mais tempo vem primeiro.');
+    $('list').innerHTML =
+      `<div class="group"><span>Pedem resposta · ${need.length}</span></div>` +
+      (need.length ? need.map(itemHtml).join('') : '<p class="hint" style="padding:0 12px 12px">Ninguém esperando.</p>') +
+      `<div class="group"><span>Provável encerramento · ${done.length}</span>${done.length ? `<button id="toggle-done" aria-expanded="${S.showDone}">${S.showDone ? 'Esconder' : 'Mostrar'}</button>` : ''}</div>` +
+      (done.length ? `<p class="hint" style="padding:0 12px 8px;margin:0">Última mensagem é só agradecimento ou confirmação (“ok”, “obrigada”, “não”). Separação automática: confira antes de dar por encerrado.</p>` : '') +
+      (S.showDone ? done.map(itemHtml).join('') : '');
+  }
+  $('list').addEventListener('click', e => {
+    if (e.target.closest('#toggle-done')) { S.showDone = !S.showDone; return renderList(); }
+    if (e.target.closest('#clear-search')) { S.search = null; $('q').value = ''; return renderList(); }
+    const b = e.target.closest('.item'); if (!b) return;
+    const lead = b.dataset.lead ? +b.dataset.lead : null;
+    if (b.dataset.contact) openContact(+b.dataset.contact, lead);
+    else if (lead) openLeadOnly(lead);
+  });
+
+  /* ---------------- busca ---------------- */
+  $('search').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = $('q').value.trim(); if (!q || !api) return;
+    S.search = { q, loading: true, leads: [] }; renderSearch();
+    try { const r = await call('search_leads', { query: q, limit: 25 }); if (S.search && S.search.q === q) { S.search = { q, leads: r.leads || [], more: !!r.has_more }; renderSearch(); } }
+    catch (err) { if (S.search && S.search.q === q) { S.search = { q, error: err }; renderSearch(); } }
+  });
+  function renderSearch() {
+    const s = S.search;
+    $('list-hint').textContent = '';
+    const head = `<div class="group"><span>Busca: “${esc(s.q)}”</span><button id="clear-search">Voltar à fila</button></div>`;
+    if (s.loading) return void ($('list').innerHTML = head + '<p class="loading">Buscando…</p>');
+    if (s.error) return void ($('list').innerHTML = head + errBox(s.error, 'buscar'));
+    $('list').innerHTML = head + (s.leads.length ? s.leads.map(l => `<button class="item" data-contact="${esc((l.contact_ids || [])[0] || '')}" data-lead="${esc(l.id)}" aria-current="${(l.contact_ids || [])[0] === S.contact}">
+      <span class="top"><b>${esc(l.name)}</b><span class="wait muted">${l.is_closed ? 'fechado' : ''}</span></span>
+      <div class="prev">alterado em ${esc(fmt(l.updated_at))}</div><div class="chips"><span class="chip">${esc(l.stage)}</span>${(l.tags || []).slice(0, 3).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div></button>`).join('')
+      : '<p class="hint" style="padding:0 12px">Nenhum lead encontrado.</p>') + (s.more ? '<p class="hint" style="padding:8px 12px">Mostrando os 25 primeiros; refine a busca.</p>' : '');
+  }
+
+  /* ---------------- conversa ---------------- */
+  async function openContact(contact, leadHint) {
+    const seq = ++S.seq; S.contact = contact; S.leadHint = leadHint; renderListSel();
+    $('thread').innerHTML = '<p class="loading">Lendo o histórico…</p>'; $('lead').innerHTML = '';
+    try {
+      const r = await call('list_conversations', { contact_id: contact, limit: 50 });
+      const all = (r.conversations || []).slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      const talks = all.slice(0, 6);
+      const pages = await Promise.all(talks.map(t => call('read_messages', { talk_id: t.id, limit: 50 })));
+      const openLeads = [...new Set(talks.filter(t => t.is_open && t.entity_type === 'lead').map(t => t.entity_id))];
+      const ids = openLeads.length ? openLeads : (leadHint ? [leadHint] : []);
+      const ctxs = (await Promise.all(ids.map(id => leadCtx(id).catch(() => null)))).filter(Boolean);
+      if (seq !== S.seq) return;
+      const msgs = {}, more = {};
+      talks.forEach((t, i) => { msgs[t.id] = (pages[i].messages || []).slice().reverse(); more[t.id] = pages[i].has_more ? (pages[i].next_page || 2) : 0; });
+      S.thread = { contact, talks: talks.slice().reverse(), older: all.length - talks.length + (r.has_more ? 1 : 0), moreTalks: !!r.has_more, msgs, more, ctxs };
+      renderThread(true); renderLead();
+    } catch (e) { if (seq === S.seq) $('thread').innerHTML = errBox(e, 'ler a conversa'); }
+  }
+  async function openLeadOnly(id) {
+    const seq = ++S.seq; S.contact = null; renderListSel();
+    try { const ctx = await leadCtx(id); if (seq !== S.seq) return; S.thread = { contact: null, talks: [], msgs: {}, more: {}, older: 0, ctxs: [ctx] }; renderThread(true); renderLead(); }
+    catch (e) { if (seq === S.seq) $('thread').innerHTML = errBox(e, 'ler o lead'); }
+  }
+  function renderListSel() { document.querySelectorAll('#list .item').forEach(b => b.setAttribute('aria-current', String(+b.dataset.contact === S.contact && !!b.dataset.contact))); }
+
+  const ctxFor = leadId => S.thread.ctxs.find(c => c.lead && c.lead.id === leadId);
+  const kommoLink = (url, label) => S.mode === 'real' && https(url)
+    ? `<a class="btnlink" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`
+    : `<span class="muted">${esc(label)} (indisponível com dados fictícios)</span>`;
+  function msgHtml(m) {
+    const out = m.direction === 'outgoing';
+    const body = m.kind === 'text' && m.text != null ? esc(m.text) : `<i>${m.has_attachment ? 'Anexo' : 'Mensagem sem texto'} — abra no Kommo para ver</i>`;
+    const who = out ? esc(m.author || '') + (m.author_type === 'bot' ? ' (automático)' : '') + ' · ' : '';
+    return `<div class="msg${out ? ' out' : ''}">${body}<small>${who}${esc(fmt(m.created_at))}</small></div>`;
+  }
+  function renderThread(scroll) {
+    const T = S.thread, c0 = T.ctxs[0];
+    const q = S.queue.find(x => x.contact === T.contact);
+    const name = c0 ? contactName(c0, T.contact) : (q && q.name) || (T.contact ? 'Contato ' + T.contact : '—');
+    const open = T.talks.filter(t => t.is_open);
+    let head = `<h2>${esc(name)}</h2>`;
+    if (open.length > 1) {
+      head += `<div class="banner"><b>${open.length} conversas abertas com este paciente.</b> Confira em qual responder:<ul>${open.map(t => { const x = ctxFor(t.entity_id); return `<li>${esc(ch(t.channel))} · ${x ? esc(x.lead.name) + ' · ' + esc(x.lead.stage) : 'lead ' + esc(t.entity_id)}</li>`; }).join('')}</ul></div>`;
+    } else if (open.length === 1) {
+      const x = ctxFor(open[0].entity_id);
+      head += `<div class="chips"><span class="chip">${esc(ch(open[0].channel))} · aberta</span>${x ? `<span class="chip">${esc(x.lead.name)}</span><span class="chip">${esc(x.lead.stage)}</span>` : ''}</div>`;
+    } else if (T.talks.length) {
+      head += `<div class="banner">Nenhuma conversa aberta. Uma nova começa quando o paciente escrever de novo ou quando a recepção iniciar pelo Kommo.</div>`;
+    } else head += `<div class="banner">Nenhuma conversa de chat encontrada para este contato.</div>`;
+
+    let body = T.older > 0 ? `<div class="sep">Há conversas mais antigas; veja o histórico completo no Kommo.</div>` : '';
+    for (const t of T.talks) {
+      body += `<div class="sep">${esc(ch(t.channel))} · ${t.is_open ? 'aberta' : 'encerrada'} · iniciada em ${esc(fmt(t.created_at))}</div>`;
+      if (T.more[t.id]) body += `<button class="more" data-more="${esc(t.id)}">Carregar mensagens anteriores</button>`;
+      body += (T.msgs[t.id] || []).map(msgHtml).join('') || '<div class="sep">sem mensagens</div>';
+    }
+    const links = T.ctxs.length ? T.ctxs.map(x => kommoLink(x.lead.url, T.ctxs.length > 1 ? 'Responder no Kommo · ' + x.lead.name : 'Responder no Kommo')).join('') : '<span class="muted">Sem lead vinculado.</span>';
+    $('thread').innerHTML = `<div class="target">${head}</div><div class="msgs" id="msgs">${body}</div>
+      <div class="reply">Nesta etapa a página só lê. A resposta continua pelo chat do Kommo, no lead certo:<div class="row">${links}</div></div>`;
+    if (scroll) $('msgs').scrollTop = 1e9;
+  }
+  $('thread').addEventListener('click', async e => {
+    const b = e.target.closest('[data-more]'); if (!b || !S.thread) return;
+    const T = S.thread, id = +b.dataset.more, pg = T.more[id]; b.disabled = true;
+    try {
+      const r = await call('read_messages', { talk_id: id, limit: 50, page: pg });
+      if (S.thread !== T) return;
+      T.msgs[id] = (r.messages || []).slice().reverse().concat(T.msgs[id]); T.more[id] = r.has_more ? (r.next_page || pg + 1) : 0;
+      const box = $('msgs'), h = box.scrollHeight, top = box.scrollTop; renderThread(false); const nb = $('msgs'); nb.scrollTop = top + (nb.scrollHeight - h);
+    } catch (err) { b.disabled = false; b.textContent = 'Falhou: ' + errText(err) + ' Tentar de novo'; }
+  });
+
+  function renderLead() {
+    const T = S.thread;
+    if (!T || !T.ctxs.length) { $('lead').innerHTML = '<p class="hint">Sem lead vinculado à conversa aberta.</p>'; return; }
+    $('lead').innerHTML = T.ctxs.map(x => {
+      const l = x.lead, tasks = x.open_tasks || [];
+      return `<h3>Lead</h3><p><b>${esc(l.name)}</b></p><p>${esc(l.stage)}</p>
+        <div class="chips">${(l.tags || []).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+        <h3>Tarefas abertas</h3>${tasks.length ? tasks.map(t => `<p>${esc(t.text || t.name || 'Tarefa')}${t.complete_till ? ' — ' + esc(fmt(t.complete_till)) : ''}</p>`).join('') : '<p class="muted">Nenhuma.</p>'}
+        <p style="margin-top:10px">${kommoLink(l.url, 'Abrir lead no Kommo')}</p>`;
+    }).join('<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">') +
+      `<div class="note">Etapa, tarefas e encerramento continuam no Kommo, como hoje: mudar etapa por fora poderia disparar os robôs ligados a ela.</div>`;
+  }
+
+  /* ---------------- funil ---------------- */
+  async function allEvents(from) {
+    const out = []; let page = 1, truncated = false;
+    for (;;) {
+      const r = await call('list_events', { types: ['lead_added', 'lead_status_changed'], from, limit: 100, page });
+      out.push(...(r.events || []));
+      if (!r.has_more) break;
+      if (page >= 40) { truncated = true; break; }
+      page = r.next_page || page + 1;
+    }
+    return { events: out, truncated };
+  }
+  async function loadFunnel() {
+    const seq = ++S.fseq, body = $('funnel-body');
+    body.innerHTML = '<p class="loading">Lendo o funil e os eventos do período na Kommo…</p>';
+    const d = new Date(Date.now() - S.days * 864e5), from = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    let brief, ev, stale, wait;
+    try {
+      [brief, ev, stale, wait] = await Promise.all([
+        call('get_pipeline_brief', { max_pages: 20 }),
+        allEvents(from),
+        call('list_stagnant_deals', { days_without_update: 14, limit: 50 }),
+        S.meta ? Promise.resolve(null) : call('list_unanswered', { max_conversations: 250 }),
+      ]);
+    } catch (e) { if (seq === S.fseq) body.innerHTML = errBox(e, 'ler o funil'); return; }
+    if (seq !== S.fseq) return;
+
+    const added = new Map(), moves = ev.events.filter(e => e.type === 'lead_status_changed');
+    ev.events.filter(e => e.type === 'lead_added').forEach(e => added.set(e.entity_id, Date.parse(e.created_at)));
+    const now = new Map(), first = new Map();
+    for (const e of moves) { // mais recente primeiro
+      if (!added.has(e.entity_id)) continue;
+      if (!now.has(e.entity_id)) now.set(e.entity_id, stageOf(e.after));
+      first.set(e.entity_id, Date.parse(e.created_at));
+    }
+    const nNew = added.size, triaged = first.size, still = nNew - triaged;
+    const delays = [...first].map(([id, t]) => t - added.get(id)).filter(x => x >= 0).sort((a, b) => a - b);
+    const median = delays.length ? delays[Math.floor(delays.length / 2)] : null;
+    const order = [ENTRADA, ...(brief.stages || []).map(s => s.name)];
+    const dist = new Map(order.map(n => [n, 0]));
+    for (const id of added.keys()) { const st = now.get(id) || ENTRADA; dist.set(st, (dist.get(st) || 0) + 1); }
+    const distRows = [...dist].filter(([, n]) => n > 0);
+    const maxD = Math.max(1, ...distRows.map(([, n]) => n));
+    const kindOf = name => name === ENTRADA ? 'a' : ((brief.stages || []).find(s => s.name === name) || {}).kind === 'open' ? '' : 'c';
+    const schedRe = /agendad|confirmad/i;
+    const schedMoves = moves.filter(e => schedRe.test(stageOf(e.after))).length;
+
+    const pairs = new Map(); moves.forEach(e => { const k = stageOf(e.before) + '\u0000' + stageOf(e.after); pairs.set(k, (pairs.get(k) || 0) + 1); });
+    const pairRows = [...pairs].sort((a, b) => b[1] - a[1]);
+    const stages = brief.stages || [], maxS = Math.max(1, ...stages.map(s => s.count));
+
+    const qsrc = wait ? (wait.conversations || []).map(c => ({ since: c.waiting_since, done: probablyDone(c.last_message) })) : S.queue;
+    const needQ = qsrc.filter(q => !q.done), doneQ = qsrc.filter(q => q.done);
+    const longest = needQ[0];
+
+    body.innerHTML = `
+      <div class="fhead">
+        <h2>${nNew} leads novos em ${S.days} dias; ${pct(triaged, nNew)} já saíram da entrada</h2>
+        <p>Para onde os leads novos foram, quanto tempo levam para ser triados e quem está esperando. Dados lidos agora da Kommo${S.mode === 'demo' ? ' — <b>fictícios</b>' : ''}.</p>
+        <div class="seg" role="group" aria-label="Período">${[7, 30, 90].map(n => `<button data-days="${n}" aria-pressed="${n === S.days}">${n} dias</button>`).join('')}</div>
+      </div>
+      <div class="figs">
+        <div class="fig"><b>${nNew}</b><span>leads novos no período</span></div>
+        <div class="fig"><b>${triaged} <small>${pct(triaged, nNew)}</small></b><span>saíram de “${ENTRADA}”</span></div>
+        <div class="fig"><b>${dur(median)}</b><span>mediana até a primeira mudança de etapa</span></div>
+        <div class="fig acc"><b>${still}</b><span>ainda em “${ENTRADA}”</span></div>
+        <div class="fig acc"><b>${needQ.length} <small>+ ${doneQ.length}</small></b><span>pedem resposta agora (+ provável encerramento)${longest ? ' · maior espera ' + esc(ago(longest.since)) : ''}</span></div>
+      </div>
+      ${ev.truncated ? '<p class="err">O período tem eventos demais para uma leitura; os números cobrem só os mais recentes. Use um período menor.</p>' : ''}
+      <div class="two">
+        <div class="card"><h3>Onde estão hoje os leads novos do período</h3>
+          <p class="src">Última etapa de cada lead criado no período · fonte: <code>list_events</code></p>
+          <div class="bars">${distRows.map(([n, c]) => `<span>${esc(n)}</span><span class="track"><i class="${kindOf(n)}" style="width:${c / maxD * 100}%"></i></span><span class="n">${c}</span>`).join('')}</div></div>
+        <div class="card"><h3>Todos os leads, por etapa, hoje</h3>
+          <p class="src">Fotografia do momento · fonte: <code>get_pipeline_brief</code> · ${esc(brief.open ? brief.open.count : '—')} em andamento · “${ENTRADA}” não entra nesta contagem${brief.truncated ? ' · leitura parcial' : ''}</p>
+          <div class="bars">${stages.map(s => `<span>${esc(s.name)}</span><span class="track"><i class="${s.kind === 'open' ? '' : 'c'}" style="width:${s.count / maxS * 100}%"></i></span><span class="n">${esc(s.count)}</span>`).join('')}</div></div>
+      </div>
+      <div class="card"><h3>Agendamento quase não passa pelo funil</h3>
+        <p style="margin:0">No período, <b>${schedMoves}</b> de ${moves.length} mudanças de etapa levaram a “consulta agendada” ou “consulta confirmada”. Com tão poucas, o funil não mede quantos leads viraram consulta; essa conversão precisa vir de onde a agenda é feita.</p></div>
+      <div class="card"><h3>Mudanças de etapa no período</h3>
+        <p class="src">Todos os leads, não só os novos · conta mudanças, não leads · fonte: <code>list_events</code></p>
+        <div class="scroll"><table><thead><tr><th>De</th><th>Para</th><th class="num">Mudanças</th></tr></thead><tbody>
+        ${pairRows.slice(0, 15).map(([k, n]) => { const [a, b] = k.split('\u0000'); return `<tr><td>${esc(a)}</td><td>${esc(b)}</td><td class="num">${n}</td></tr>`; }).join('') || '<tr><td colspan="3" class="muted">Nenhuma mudança.</td></tr>'}
+        ${pairRows.length > 15 ? `<tr><td colspan="2" class="muted">outras ${pairRows.length - 15} combinações</td><td class="num">${pairRows.slice(15).reduce((a, [, n]) => a + n, 0)}</td></tr>` : ''}
+        </tbody></table></div></div>
+      <div class="card"><h3>Leads parados há 14 dias ou mais</h3>
+        <p class="src">Os ${(stale.leads || []).length} mais antigos${stale.has_more ? ' (há mais)' : ''} · “parado” é sem alteração no lead, não sem contato · fonte: <code>list_stagnant_deals</code></p>
+        <div class="scroll"><table><thead><tr><th>Lead</th><th>Etapa</th><th class="num">Dias parado</th></tr></thead><tbody>
+        ${(stale.leads || []).slice(0, 20).map(l => `<tr><td>${S.mode === 'real' && https(l.url) ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>` : esc(l.name)}</td><td>${esc(l.stage)}</td><td class="num">${esc(l.days_idle)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">Nenhum.</td></tr>'}
+        </tbody></table></div></div>`;
+  }
+  $('funnel-body').addEventListener('click', e => { const b = e.target.closest('[data-days]'); if (b) { S.days = +b.dataset.days; loadFunnel(); } });
+
+  /* ---------------- navegação ---------------- */
+  function showView(v) {
+    S.view = v;
+    $('inbox').classList.toggle('hidden', v !== 'inbox'); $('funnel').classList.toggle('hidden', v !== 'funnel');
+    $('tab-inbox').setAttribute('aria-selected', v === 'inbox'); $('tab-funnel').setAttribute('aria-selected', v === 'funnel');
+    if (v === 'funnel') loadFunnel();
+  }
+  $('tab-inbox').onclick = () => { if (S.mode) { location.hash = 'conversas'; showView('inbox'); } };
+  $('tab-funnel').onclick = () => { if (S.mode) { location.hash = 'funil'; showView('funnel'); } };
+  addEventListener('hashchange', () => { if (S.mode) showView(location.hash === '#funil' ? 'funnel' : 'inbox'); });
+  $('refresh').onclick = () => {
+    if (S.view === 'funnel') return loadFunnel();
+    loadQueue(true);
+    if (S.contact) openContact(S.contact, S.leadHint);
+  };
+  setInterval(() => { if (S.mode && S.view === 'inbox' && !S.search && document.visibilityState === 'visible') loadQueue(false); }, 5 * 60e3);
+
+  connect();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

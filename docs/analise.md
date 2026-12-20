@@ -99,3 +99,29 @@ Abrir `prototipo/index.html` no navegador. O bloco "Simulador do MCP" usa os mes
 ferramentas oficiais; o rodapé mostra cada chamada feita e permite simular paciente respondendo e cota esgotada.
 Testado em navegador automatizado: fila, escolha entre duas conversas, revisão e envio, aviso de mensagem nova,
 recusa por cota e aba Funil, sem erros. Em tela de celular funciona, mas o histórico fica apertado.
+
+## Etapa 1 — página dentro do Claude, somente leitura (20/12/2026)
+
+Código em `pagina/index.html`; criada como artefato privado no Claude
+(https://claude.ai/artifact/C5KoH5KKhTB5izDXgK3HmU). Usa só o conector oficial "Kommo", com nove ferramentas
+de leitura declaradas: `get_account_context`, `list_unanswered`, `list_conversations`, `read_messages`,
+`get_lead_context`, `search_leads`, `get_pipeline_brief`, `list_events`, `list_stagnant_deals`.
+Nenhuma ferramenta de escrita ou envio está liberada para a página.
+
+- **Conversas:** fila de quem espera resposta, separada em "pedem resposta" e "provável encerramento";
+  busca por nome ou telefone; histórico de todas as conversas do paciente; aviso quando há mais de uma aberta;
+  botão "Responder no Kommo" que abre o lead certo.
+- **Funil:** leads novos no período (7, 30 ou 90 dias) e para onde foram; mediana até a primeira mudança de etapa;
+  todos os leads por etapa hoje; mudanças de etapa; leads parados há 14 dias ou mais.
+- **Modo "dados fictícios":** o simulador, com os mesmos formatos da conta real, para treino e testes.
+
+Conferido na conta real antes de escrever:
+
+- Eventos de mudança de etapa trazem a etapa como texto ("Funil de vendas / MARCAR EM 4 MESES"); etapas
+  apagadas aparecem como "stage <número>".
+- Em 30 dias houve cerca de 80 mudanças de etapa, quase nenhuma para "consulta agendada" ou "consulta confirmada".
+  O caminho mais comum é "Leads de entrada" direto para "MARCAR EM 4 MESES". O funil, portanto, não mede
+  conversão em consulta; a página mostra isso em vez de calcular uma taxa enganosa.
+
+Testado em navegador: fora do Claude (só fictício), com o conector respondendo nos formatos reais, com o conector
+desconectado e com recusa da Kommo. Sem erros. Não testado: a página aberta de fato no Claude com o conector real.

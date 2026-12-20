@@ -183,7 +183,9 @@
      SIMULADOR DO MCP OFICIAL DA KOMMO
      Mesmos nomes de ferramentas e parâmetros do conector oficial.
      Trocar este bloco por um cliente MCP real não muda o restante da página.
-     Os formatos de resposta de conversas/mensagens são aproximados.
+     Os formatos de list_unanswered, list_conversations e read_messages
+     seguem o que a conta real devolve (conferido em 20/12/2026).
+     O formato do rascunho de prepare_send_message ainda é aproximado.
      ===================================================================== -->
 <script>
 function createKommoSimulator() {
@@ -266,6 +268,7 @@ function createKommoSimulator() {
     m(506, 'outgoing', 6 * D - 1 * H, 'Olá, Caio! O valor depende da avaliação. Posso te explicar como funciona?');
     m(506, 'outgoing', 2 * D, 'Caio, conseguimos te ajudar com o agendamento?', 'Salesbot');
     m(507, 'incoming', 26 * H, 'Preciso da nota fiscal da consulta de novembro para o reembolso.');
+    db.messages.push({ id: mid++, talk_id: 507, direction: 'outgoing', author: 'WhatsApp Business', kind: 'file', status: 'seen', created_at: t - 27 * H });
     m(508, 'incoming', 40 * D, 'Quero cancelar, obrigado.');
     m(508, 'outgoing', 40 * D - 1 * H, 'Tudo bem, Otávio. Ficamos à disposição.');
     m(509, 'incoming', 12 * D, 'Boa noite, atendem crianças?');
@@ -298,8 +301,20 @@ function createKommoSimulator() {
   const talk = id => db.talks.find(x => x.talk_id === id);
   const msgsOf = id => db.messages.filter(x => x.talk_id === id).sort((a, b) => b.created_at - a.created_at);
   const leadOut = l => ({ id: l.id, name: l.name, stage_id: l.stage_id, stage: stageName(l.stage_id), tags: l.tags, created_at: iso(l.created_at), updated_at: iso(l.updated_at), url: 'https://exemplo.kommo.com/leads/detail/' + l.id });
-  const msgOut = x => ({ id: x.id, direction: x.direction, author: x.author, text: x.text, status: x.status, created_at: iso(x.created_at) });
-  const talkOut = x => { const l = lead(x.lead_id), last = msgsOf(x.talk_id)[0]; return { talk_id: x.talk_id, channel: x.channel, status: x.status, contact: { id: x.contact_id, name: contact(x.contact_id).name }, lead: { id: l.id, name: l.name, stage: stageName(l.stage_id) }, created_at: iso(x.created_at), closed_at: x.closed_at ? iso(x.closed_at) : null, last_message_at: last ? iso(last.created_at) : null }; };
+  const CH = { WhatsApp: 'waba', Instagram: 'instagram' }; // 'instagram' é suposição; 'waba' foi conferido
+  const msgOut = x => {
+    const inc = x.direction === 'incoming';
+    const o = { author: inc ? contact(talk(x.talk_id).contact_id).name : x.author, author_type: inc ? 'external' : /bot|Business|API/i.test(x.author) ? 'bot' : 'internal',
+      created_at: iso(x.created_at), delivery_status: x.status, direction: x.direction, id: 'msg-' + x.id, kind: x.kind || 'text' };
+    if (o.kind === 'text') o.text = x.text; else o.has_attachment = true; // anexos chegam sem texto e sem link
+    return o;
+  };
+  const talkOut = x => {
+    const last = msgsOf(x.talk_id)[0], open = x.status === 'open';
+    const o = { channel: CH[x.channel], contact_id: x.contact_id, created_at: iso(x.created_at), id: x.talk_id, is_open: open, is_read: !open, status: open ? 'in_work' : 'closed', updated_at: iso(x.closed_at || (last ? last.created_at : x.created_at)) };
+    if (open) { o.entity_id = x.lead_id; o.entity_type = 'lead'; } // conversa encerrada vem sem lead
+    return o;
+  };
   const refuse = (code, message) => ({ code, message });
 
   const tools = {
@@ -314,8 +329,9 @@ function createKommoSimulator() {
       const out = db.talks.filter(x => x.status === 'open').slice(0, max_conversations)
         .map(x => ({ x, last: msgsOf(x.talk_id)[0] })).filter(o => o.last && o.last.direction === 'incoming')
         .sort((a, b) => a.last.created_at - b.last.created_at)
-        .map(o => ({ ...talkOut(o.x), waiting_since: iso(o.last.created_at), last_message: msgOut(o.last) }));
-      return { mode: 'messages', checked: Math.min(max_conversations, db.talks.length), conversations: out };
+        .map(o => ({ channel: CH[o.x.channel], contact_id: o.x.contact_id, conversation_id: o.x.talk_id, entity_id: o.x.lead_id, entity_type: 'lead', is_read: false,
+          last_message: (o.last.text || '').length > 200 ? o.last.text.slice(0, 200) + '…' : (o.last.text || ''), waiting_since: iso(o.last.created_at) }));
+      return { checked: Math.min(max_conversations, db.talks.length), conversations: out, mode: 'last_message', truncated: false };
     },
     search_leads: ({ query = '', limit = 50 } = {}) => {
       const q = query.toLowerCase();
@@ -347,9 +363,9 @@ function createKommoSimulator() {
       if (quota.used >= quota.limit) return refuse('chats_quota', 'A cota mensal de mensagens pela API acabou (500/mês). Mais envios são comprados no Kommo.');
       const id = 'draft_' + Math.random().toString(36).slice(2, 10);
       const lastIn = msgsOf(talk_id).find(q => q.direction === 'incoming');
-      const o = talkOut(x);
+      const l = lead(x.lead_id);
       drafts[id] = { talk_id, text, expires: now() + 10 * MIN, done: null };
-      return { draft_id: id, status: 'draft', expires_at: iso(drafts[id].expires), diff: { channel: o.channel, client: o.contact.name, lead: o.lead, last_client_message: lastIn ? msgOut(lastIn) : null, text }, warnings: [] };
+      return { draft_id: id, status: 'draft', expires_at: iso(drafts[id].expires), diff: { channel: CH[x.channel], client: contact(x.contact_id).name, lead: { id: l.id, name: l.name, stage: stageName(l.stage_id) }, last_client_message: lastIn ? msgOut(lastIn) : null, text }, warnings: [] };
     },
     confirm_draft: ({ draft_id }) => {
       const d = drafts[draft_id];
@@ -358,7 +374,7 @@ function createKommoSimulator() {
       if (now() > d.expires) return refuse('draft_expired', 'O rascunho expirou (vale 10 minutos). Prepare o envio de novo.');
       const x = talk(d.talk_id);
       if (x.status !== 'open') return refuse('talk_closed', 'A conversa foi encerrada antes do envio.');
-      const msg = { id: db.messages.length + 1000, talk_id: d.talk_id, direction: 'outgoing', author: 'robot (API)', text: d.text, status: 'sent', created_at: now() };
+      const msg = { id: db.messages.length + 1000, talk_id: d.talk_id, direction: 'outgoing', author: 'Robô (API)', text: d.text, status: 'sent', created_at: now() };
       db.messages.push(msg); quota.used++;
       lead(x.lead_id).updated_at = now();
       return d.done = { status: 'done', message: msgOut(msg) };
@@ -407,6 +423,23 @@ const fmtTime = s => new Date(s).toLocaleString('pt-BR', { day: '2-digit', month
 const ago = s => { const m = Math.max(0, Math.round((Date.now() - Date.parse(s)) / 60000)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + ' d'; };
 const chChip = c => `<span class="chip ${c === 'WhatsApp' ? 'wa' : 'ig'}">${esc(c)}</span>`;
 
+const CH = { waba: 'WhatsApp', instagram: 'Instagram' };
+const leadCache = {};
+const leadInfo = id => leadCache[id] || (leadCache[id] = mcp.call('get_lead_context', { id }));
+// O MCP devolve conversas só com ids; nome do paciente e etapa vêm do lead (uma chamada por lead, guardada).
+async function norm(c) {
+  const open = c.is_open !== false;
+  const o = { talk_id: c.conversation_id ?? c.id, channel: CH[c.channel] || c.channel, status: open ? 'open' : 'closed',
+    contact: { id: c.contact_id, name: 'Contato ' + c.contact_id }, lead: { id: null, name: 'sem lead vinculado', stage: '—' },
+    created_at: c.created_at, closed_at: open ? null : c.updated_at, last_message_at: c.updated_at || c.waiting_since,
+    waiting_since: c.waiting_since, last_message: c.last_message != null ? { text: c.last_message } : null };
+  if (c.entity_type === 'lead' && c.entity_id) {
+    const r = await leadInfo(c.entity_id);
+    if (!r.code) { o.lead = { id: r.lead.id, name: r.lead.name, stage: r.lead.stage }; const k = r.contacts.find(q => q.id === c.contact_id) || r.contacts[0]; if (k) o.contact.name = k.name; }
+  }
+  return o;
+}
+
 const S = { filter: 'waiting', queue: [], contactId: null, talks: [], msgs: {}, target: null, lead: null, draft: null, text: '', templates: [], days: 30, loadSeq: 0 };
 
 /* ---------- log do simulador ---------- */
@@ -432,13 +465,13 @@ async function loadQueue() {
   $('list').innerHTML = '<p class="hint" style="padding:12px">Carregando…</p>';
   if (S.filter === 'waiting') {
     const r = await mcp.call('list_unanswered', { max_conversations: 250 });
-    S.queue = r.conversations;
+    S.queue = await Promise.all(r.conversations.map(norm));
     $('list-hint').textContent = 'O paciente escreveu por último. Quem espera há mais tempo aparece primeiro.';
   } else {
     // O MCP não lista conversas da conta inteira: só por lead ou contato.
     const r = await mcp.call('search_leads', { sort: 'updated_desc', limit: 20 });
     const lists = await Promise.all(r.leads.map(l => mcp.call('list_conversations', { entity_type: 'leads', entity_id: l.id })));
-    S.queue = lists.flatMap(x => x.conversations).filter(c => c.status === 'open')
+    S.queue = (await Promise.all(lists.flatMap(x => x.conversations).filter(c => c.is_open).map(norm)))
       .sort((a, b) => Date.parse(b.last_message_at) - Date.parse(a.last_message_at));
     $('list-hint').textContent = 'Conversas abertas dos 20 leads alterados mais recentemente (uma consulta por lead).';
   }
@@ -466,10 +499,12 @@ async function openContact(contactId, keepDraft) {
   if (!keepDraft) { S.draft = null; S.text = ''; S.target = null; }
   // Um mesmo chat vira várias conversas ao longo do tempo: lemos todas as do contato.
   const r = await mcp.call('list_conversations', { contact_id: contactId });
-  const pages = await Promise.all(r.conversations.map(t => mcp.call('read_messages', { talk_id: t.talk_id, limit: 50 })));
+  const [talks, pages] = await Promise.all([Promise.all(r.conversations.map(norm)), Promise.all(r.conversations.map(t => mcp.call('read_messages', { talk_id: t.id, limit: 50 })))]);
   if (seq !== S.loadSeq) return;
-  S.talks = r.conversations.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-  S.msgs = {}; r.conversations.forEach((t, i) => S.msgs[t.talk_id] = pages[i].messages.slice().reverse());
+  S.msgs = {}; talks.forEach((t, i) => S.msgs[t.talk_id] = pages[i].messages.slice().reverse());
+  const known = talks.find(t => t.lead.id); // conversa encerrada vem sem lead: o nome vem de outra do mesmo contato
+  if (known) talks.forEach(t => t.contact.name = known.contact.name);
+  S.talks = talks.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const open = S.talks.filter(t => t.status === 'open');
   if (!open.some(t => t.talk_id === S.target)) S.target = open.length === 1 ? open[0].talk_id : null;
   renderThread();
@@ -477,7 +512,7 @@ async function openContact(contactId, keepDraft) {
 }
 async function loadLead() {
   const t = S.talks.find(x => x.talk_id === S.target) || S.talks[S.talks.length - 1];
-  if (!t) return;
+  if (!t || !t.lead.id) { $('lead').innerHTML = ''; return; }
   const seq = S.loadSeq;
   const r = await mcp.call('get_lead_context', { id: t.lead.id });
   if (seq !== S.loadSeq) return;
@@ -495,8 +530,8 @@ function renderThread() {
   let body = '';
   for (const t of S.talks) {
     const dim = S.target && t.talk_id !== S.target;
-    body += `<div class="sep">${esc(t.channel)} · ${esc(t.lead.name)} · ${t.status === 'open' ? 'aberta' : 'encerrada em ' + fmtTime(t.closed_at)}</div>`;
-    for (const m of S.msgs[t.talk_id]) body += `<div class="msg ${m.direction === 'outgoing' ? 'out' : ''} ${dim ? 'dim' : ''}">${esc(m.text)}<small>${m.direction === 'outgoing' ? esc(m.author) + ' · ' : ''}${fmtTime(m.created_at)}</small></div>`;
+    body += `<div class="sep">${esc(t.channel)} · ${t.status === 'open' ? esc(t.lead.name) + ' · aberta' : 'encerrada em ' + fmtTime(t.closed_at)}</div>`;
+    for (const m of S.msgs[t.talk_id]) body += `<div class="msg ${m.direction === 'outgoing' ? 'out' : ''} ${dim ? 'dim' : ''}">${m.kind === 'text' ? esc(m.text) : '📎 Anexo — ver no Kommo'}<small>${m.direction === 'outgoing' ? esc(m.author) + ' · ' : ''}${fmtTime(m.created_at)}</small></div>`;
   }
   $('thread').innerHTML = `<div class="target">${head}</div><div class="msgs" id="msgs">${body}</div><div class="composer" id="composer"></div>`;
   $('msgs').scrollTop = 1e9;
@@ -569,7 +604,7 @@ function renderLead() {
   $('lead').innerHTML = `<h3>Lead</h3><p><b>${esc(l.name)}</b></p><p>Etapa: ${esc(l.stage)}</p>
     <div class="chips">${l.tags.map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>
     <h3>Tarefas abertas</h3>${c.tasks.length ? c.tasks.map(t => `<p>${esc(t.text)} — ${fmtTime(t.due_at)}</p>`).join('') : '<p class="hint">Nenhuma.</p>'}
-    <h3>Conversas deste lead</h3>${c.conversations.map(t => `<p>${esc(t.channel)} · ${t.status === 'open' ? 'aberta' : 'encerrada'}</p>`).join('')}
+    <h3>Conversas deste lead</h3>${c.conversations.map(t => `<p>${esc(CH[t.channel] || t.channel)} · ${t.is_open ? 'aberta' : 'encerrada'}</p>`).join('')}
     <p style="margin-top:10px"><button disabled title="No protótipo o link é fictício">Abrir no Kommo ↗</button></p>
     <div class="lock">Etapa, tarefas e encerramento de conversa continuam sendo feitos no Kommo, como hoje. Esta página só lê e responde, para não disparar os robôs ligados às etapas.</div>`;
 }
@@ -638,7 +673,7 @@ $('sim-reply').onclick = async () => {
   loadQueue();
 };
 $('sim-quota').onclick = () => { mcp.debug.exhaustQuota(); refreshQuota(); };
-$('sim-reset').onclick = () => { mcp.debug.reset(); S.contactId = null; S.draft = null; $('thread').innerHTML = '<div class="empty">Escolha uma conversa na fila.</div>'; $('lead').innerHTML = ''; init(); };
+$('sim-reset').onclick = () => { mcp.debug.reset(); Object.keys(leadCache).forEach(k => delete leadCache[k]); S.contactId = null; S.draft = null; $('thread').innerHTML = '<div class="empty">Escolha uma conversa na fila.</div>'; $('lead').innerHTML = ''; init(); };
 
 async function init() {
   refreshQuota();

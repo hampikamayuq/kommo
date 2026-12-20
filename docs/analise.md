@@ -70,11 +70,24 @@ poderia mandar mensagens automáticas indevidas. As etapas e seus nomes são usa
 - Conversas aguardando resposta agora e maior espera.
 - Leads parados há 14 dias ou mais.
 
+## Conferido com conversas reais (20/12/2026, somente leitura)
+
+Li a fila de espera e o histórico de uma conversa. O simulador foi ajustado para os formatos reais.
+
+- **As conversas vêm só com números.** Fila e lista de conversas trazem id do contato e do lead, sem nome nem etapa.
+  A página precisa de uma consulta a mais por lead para mostrar quem é o paciente.
+- **Conversa encerrada vem sem lead vinculado.** Só a conversa aberta aponta para o lead.
+- **Anexos aparecem como "arquivo", sem texto e sem link.** A página consegue avisar que há um anexo, não mostrá-lo.
+- **A fila "aguardando resposta" tem muito ruído.** Das 29 conversas em espera, cerca de 20 terminam em
+  "Obrigada", "Ok" ou parecido, e duas são ofertas de fornecedores. A fila real de trabalho é bem menor;
+  vale separar "provável encerramento" do que pede resposta.
+- **A fila é parcial.** Há mais de 250 conversas abertas; o MCP examina as 250 mais recentes.
+- **Há três tipos de autor nas respostas:** a recepção pelo Kommo, os robôs, e "WhatsApp Business" —
+  este último aparece em arquivos e em mensagens curtas, o que sugere envio fora do chat do Kommo
+  (aplicativo do WhatsApp ou outra integração). Vale confirmar com a recepção, pois faz parte do fluxo atual.
+
 ## Pontos em aberto (não verificados)
 
-- Formato exato das respostas de `list_unanswered`, `list_conversations` e `read_messages`: o simulador usa um
-  formato aproximado, porque não li conversas reais de pacientes nesta etapa.
-- Como áudios, fotos e documentos aparecem em `read_messages`.
 - Como o MCP se comporta fora da janela de 24 h do WhatsApp (se recusa ou exige modelo aprovado).
 - Se uma resposta enviada pela API interrompe o robô "Acompanhamento 1 dia sem resposta", como acontece no chat do Kommo.
 - Por que existem vários robôs ativos com função parecida ("Leads novos" ×4, "Marcação em 2 meses" ×2) —

@@ -36,6 +36,15 @@ Três consequências:
 3. **Mensagens enviadas pela API aparecem no Kommo como "robô".** Como a conta tem um só usuário,
    quem respondeu precisa ser registrado pela própria página (seletor "Atendente").
 
+## Decisão registrada
+
+A página será **complemento ao chat do Kommo, por enquanto**. O trabalho principal da recepção continua no Kommo;
+a página atende a fila de espera e os relatórios, dentro dos 500 envios/mês. Consequências para a construção:
+
+- O medidor de cota fica sempre visível e avisa quando estiver perto do fim.
+- Com a cota esgotada, a página continua útil para ler e para os relatórios; a resposta vai pelo Kommo.
+- Não é preciso cobrir áudio, anexos nem iniciar conversas novas nesta fase.
+
 ## Trabalhar na conversa certa
 
 Riscos concretos e como o protótipo trata cada um:

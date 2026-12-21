@@ -125,3 +125,23 @@ Conferido na conta real antes de escrever:
 
 Testado em navegador: fora do Claude (só fictício), com o conector respondendo nos formatos reais, com o conector
 desconectado e com recusa da Kommo. Sem erros. Não testado: a página aberta de fato no Claude com o conector real.
+
+## Aba Avaliação (21/12/2026)
+
+Últimas 100 conversas em que um paciente escreveu (descobertas pelos eventos `incoming_chat_message`;
+conversas só com disparo de robô ficam de fora). Para cada uma, lidas as 50 mensagens mais recentes.
+
+- **Números, sem IA:** mediana até a resposta da recepção, respondidas em até 1 hora, conversas esperando
+  resposta agora (fora agradecimentos) e de onde saíram as mensagens (Kommo, "WhatsApp Business", robô).
+  Recepção = Kommo ou "WhatsApp Business"; o robô não conta como resposta. Um turno começa na primeira
+  mensagem do paciente sem resposta e termina na primeira resposta da recepção.
+- **Qualidade, pelo Claude, só ao clicar:** nota de 0 a 10 e critérios (respondeu ao perguntado, informação
+  completa, próximo passo, dados de cadastro para agendamento e nota fiscal, tom), com resumo, melhoria e trecho
+  citado. Lotes de 8 conversas. Conversas sem resposta da recepção não são avaliadas.
+- **Dados ao Claude:** só no texto da avaliação, CPF, CEP, telefone e e-mail viram rótulos ([CPF], [CEP],
+  [e-mail], [telefone ou documento]) e o nome do paciente vira "Paciente". A página e o Kommo mostram tudo completo;
+  o cadastro para Doctoralia e nota fiscal segue igual. Nada é salvo: recarregar a página apaga as notas
+  (o botão "Copiar relatório" guarda um resumo).
+
+Testado em navegador com conector e Claude simulados (o Claude simulado devolve notas falsas: testa o fluxo,
+não a qualidade das notas). Não testado: a avaliação com o Claude de verdade e o tempo de leitura com 100 conversas reais.

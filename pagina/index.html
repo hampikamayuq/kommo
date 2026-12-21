@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atendimento Qara</title>
-<meta name="claude:search" content="Painel privado de atendimento que lê as conversas de chat e o funil de vendas de uma conta Kommo pelo conector oficial. Mostra quem espera resposta, separa agradecimentos do que pede resposta, abre o histórico completo do paciente e traz relatórios do funil. Parece uma caixa de entrada de atendimento com uma aba de relatórios.">
+<meta name="claude:search" content="Painel privado de atendimento que lê as conversas de chat e o funil de vendas de uma conta Kommo pelo conector oficial. Mostra quem espera resposta, separa agradecimentos do que pede resposta, abre o histórico completo do paciente traz relatórios do funil e avalia as últimas cem conversas: tempo de resposta, quem respondeu e qualidade das respostas, com nota dada pelo Claude. Parece uma caixa de entrada de atendimento com abas de relatórios e de avaliação.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
@@ -88,7 +88,7 @@ form.search input{flex:1;border:1px solid var(--line);border-radius:8px;padding:
 #lead p{margin:0 0 4px}
 .note{font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:8px;margin-top:14px}
 
-#funnel{flex:1;overflow:auto;padding:20px 16px 40px}
+#funnel,#eval{flex:1;overflow:auto;padding:20px 16px 40px}
 .wrap{max-width:1100px;margin:0 auto}
 .fhead h2{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 6px}
 .fhead p{margin:0 0 14px;color:var(--muted);max-width:70ch}
@@ -118,6 +118,27 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 14px}
 .loading{color:var(--muted);padding:16px}
 
+.convs{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.convhead,.conv summary{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.4fr) 96px minmax(0,1.5fr) 52px;gap:10px;align-items:center;padding:10px 14px}
+.convhead{font-size:13px;color:var(--muted);font-weight:600;border-bottom:2px solid var(--ink)}
+.conv{border-bottom:1px solid var(--line)}
+.conv summary{cursor:pointer;list-style:none}.conv summary::-webkit-details-marker{display:none}
+.conv[open] summary{background:var(--soft)}
+.conv small{display:block;font-size:13px;color:var(--muted)}
+.chip.warn{background:var(--acc-soft);color:var(--acc);border-color:transparent;font-weight:600}
+.nota{font-weight:700;font-size:22px;text-align:right;font-variant-numeric:tabular-nums}
+.nota.low{color:var(--acc)}.nota.none{font-size:15px;font-weight:400;color:var(--muted)}
+.cbody{padding:6px 14px 16px;font-size:15px;background:var(--soft)}
+.cbody p{margin:4px 0}
+.cbody blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--acc);background:var(--panel)}
+.cbody .mini{font-size:14px;color:var(--muted);border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.cbody .mini div{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0}
+.cbody .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.qbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.qbar .st{font-size:14px;color:var(--muted)}
+.prog{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;max-width:420px;margin:10px 0}
+.prog i{display:block;height:100%;background:var(--ink)}
+@media(max-width:640px){.convhead{display:none}.conv summary{grid-template-columns:minmax(0,1fr) 44px}.conv summary>.cn{grid-column:1}.conv summary>.nota{grid-column:2;grid-row:1}.conv summary>span:not(.cn):not(.nota){grid-column:1}}
 @media(max-width:980px){#inbox{grid-template-columns:280px minmax(0,1fr)}#lead{display:none}}
 @media(max-width:640px){
   #inbox{grid-template-columns:1fr;grid-template-rows:minmax(200px,38vh) minmax(0,1fr)}
@@ -137,6 +158,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   <nav role="tablist" aria-label="Seções">
     <button role="tab" id="tab-inbox" aria-selected="true">Conversas</button>
     <button role="tab" id="tab-funnel" aria-selected="false">Funil</button>
+    <button role="tab" id="tab-eval" aria-selected="false">Avaliação</button>
   </nav>
   <span class="grow"></span>
   <span class="upd" id="upd"></span>
@@ -169,6 +191,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   </section>
 
   <section id="funnel" class="hidden"><div class="wrap" id="funnel-body"></div></section>
+  <section id="eval" class="hidden"><div class="wrap" id="eval-body"></div></section>
 </main>
 
 <!-- =====================================================================
@@ -241,6 +264,30 @@ function createKommoSimulator() {
   m(511, 'out', 2 * D + H, null, 'WhatsApp Business', 'file');
   m(511, 'in', 2 * D, 'Obrigada');
 
+  // 30 conversas a mais, com respostas boas, lentas, vagas, só de robô e pelo WhatsApp Business.
+  const FIRST = ['Ana', 'Bruno', 'Carla', 'Daniel', 'Elisa', 'Fábio', 'Gabriela', 'Henrique', 'Isabela', 'João', 'Karen', 'Luiz', 'Mariana', 'Nelson', 'Olívia',
+    'Pedro', 'Renata', 'Samuel', 'Tânia', 'Vítor', 'Yara', 'Alice', 'Breno', 'Cecília', 'Davi', 'Eva', 'Fernanda', 'Gustavo', 'Heloísa', 'Igor'];
+  const LAST = ['Ribeiro', 'Castro', 'Moura', 'Pires', 'Teixeira', 'Freitas', 'Barros', 'Duarte', 'Campos', 'Rocha', 'Lopes'];
+  const ASKS = [
+    ['Qual o valor da consulta?', 'A consulta é R$ 450, em até 5x sem juros. Temos quinta às 10h ou às 15h. Qual prefere?', 'Temos sim.'],
+    ['Vocês aceitam convênio?', 'Atendemos convênio só por reembolso: emitimos a nota fiscal para você pedir ao plano. Quer que eu veja um horário?', 'Não aceitamos.'],
+    ['Tem horário na sexta?', 'Na sexta temos 9h30 e 11h com o dermatologista. Posso reservar um deles?', 'Vou verificar e te aviso.'],
+    ['Quero tirar uma pinta, como funciona?', 'Primeiro o médico avalia a pinta na consulta e, se indicar, agenda a retirada. A consulta é R$ 450. Quer marcar?', 'Precisa passar em consulta.'],
+    ['Vocês tratam queda de cabelo?', 'Tratamos sim, com a dermatologista de cabelo, às terças. A consulta é R$ 550. Quer ver os horários?', 'Sim.'],
+    ['Como funciona a consulta online?', 'É por vídeo: você recebe o link antes do horário e a receita sai com assinatura digital. Quer agendar?', 'Funciona por vídeo.']];
+  for (let i = 0; i < 30; i++) {
+    const cid = 100 + i, lid = 9100 + i, tid = 600 + i, kind = i % 5, ask = ASKS[i % ASKS.length], a = (8 + i * 1.5) * H;
+    contacts[cid] = FIRST[i] + ' ' + LAST[i % LAST.length];
+    leads.push({ id: lid, c: cid, name: 'Lead #' + lid, st: [101, 101, 102, 101, 108][kind], tags: [], up: T - a + 20 * MIN, tasks: [] });
+    talks.push({ id: tid, c: cid, lead: lid, channel: i % 4 ? 'waba' : 'instagram', open: true, at: T - a - 5 * MIN, closed: null });
+    m(tid, 'in', a, ask[0]);
+    if (kind === 0) { m(tid, 'out', a - 12 * MIN, ask[1], USER); m(tid, 'in', a - 40 * MIN, 'Pode ser às 15h. Meu CPF é 123.456.789-09 e o CEP 22041-001.'); m(tid, 'out', a - 50 * MIN, 'Perfeito, reservado. Mandamos a confirmação um dia antes.', USER); m(tid, 'in', a - 55 * MIN, 'Obrigada!'); }
+    if (kind === 1) { m(tid, 'out', a - MIN, 'Olá! Recebemos sua mensagem e logo responderemos.', 'Salesbot'); m(tid, 'out', a - 5 * H, ask[1], USER); }
+    if (kind === 2) { m(tid, 'out', a - 30 * MIN, ask[2], USER); m(tid, 'in', a - 60 * MIN, 'Mas e o valor?'); }
+    if (kind === 3) m(tid, 'out', a - MIN, 'Olá! Recebemos sua mensagem e logo responderemos.', 'Salesbot');
+    if (kind === 4) m(tid, 'out', a - 20 * MIN, ask[1], 'WhatsApp Business');
+  }
+
   // 90 dias de histórico do funil, no padrão observado na conta real.
   const events = []; let lid = 30000;
   for (let day = 90; day >= 0; day--) {
@@ -259,8 +306,12 @@ function createKommoSimulator() {
       else if (r < .85) { if (go(103, (.5 + rnd() * 2) * D) && rnd() < .6) go(104, (1 + rnd() * 3) * D); }
     }
   }
+  msgs.forEach(q => { const x = talks.find(t => t.id === q.talk); events.push({ type: q.dir === 'in' ? 'incoming_chat_message' : 'outgoing_chat_message', id: x.lead, at: q.at, conv: x.id, channel: x.channel }); });
   events.sort((a, b) => b.at - a.at);
-  const evOut = (e, i) => e.type === 'lead_added'
+  const evOut = (e, i) => e.conv
+    ? { after: 'message in ' + e.channel + ', conversation ' + e.conv, created_at: iso(e.at), created_by: 'robot or integration', entity_id: e.id, entity_type: 'lead', id: 'sim-ev-' + i,
+        name: e.type === 'incoming_chat_message' ? 'Incoming message' : 'Outgoing message', type: e.type }
+    : e.type === 'lead_added'
     ? { created_at: iso(e.at), created_by: 'robot or integration', entity_id: e.id, entity_type: 'lead', id: 'sim-ev-' + i, name: 'New lead created', type: 'lead_added' }
     : { after: P + ' / ' + sname(e.to), before: P + ' / ' + sname(e.from), created_at: iso(e.at), created_by: USER, entity_id: e.id, entity_type: 'lead', id: 'sim-ev-' + i, name: 'Sales stage changed', type: 'lead_status_changed' };
   const stale = Array.from({ length: 60 }, (_, i) => ({ id: 21000 + i, st: [101, 101, 108, 102, 109][i % 5], idle: 190 - i * 3 }));
@@ -359,7 +410,7 @@ function createKommoSimulator() {
   const ENTRADA = 'Leads de entrada';
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
 
-  const S = { mode: null, view: 'inbox', queue: [], meta: null, showDone: false, search: null, contact: null, leadHint: null, thread: null, seq: 0, days: 30, fseq: 0 };
+  const S = { eseq: 0, mode: null, view: 'inbox', queue: [], meta: null, showDone: false, search: null, contact: null, leadHint: null, thread: null, seq: 0, days: 30, fseq: 0 };
 
   /* ---------------- conexão ---------------- */
   class Refusal extends Error { constructor(code, msg, retryable) { super(msg || code); this.code = code; this.retryable = !!retryable; } }
@@ -422,17 +473,18 @@ function createKommoSimulator() {
     try {
       const acc = await call('get_account_context');
       if (S.mode) return;
-      S.mode = 'real';
+      S.mode = 'real'; S.account = acc;
+      S.sampleP = window.claude.use('sample');
       setConn('Kommo · ' + (acc && acc.name ? acc.name : 'conectado'), 'real');
       start();
     } catch (e) { api = null; setConn('Sem conexão'); gate(errText(e), true); }
   }
   $('retry').onclick = connect;
-  $('demo').onclick = () => { S.mode = 'demo'; api = simApi(); setConn('Dados fictícios', 'demo'); start(); };
+  $('demo').onclick = () => { S.mode = 'demo'; api = simApi(); S.sampleP = window.claude && typeof window.claude.use === 'function' ? window.claude.use('sample') : Promise.resolve(null); setConn('Dados fictícios', 'demo'); start(); };
 
   function start() {
     $('gate').classList.add('hidden'); $('refresh').disabled = false;
-    showView(location.hash === '#funil' ? 'funnel' : 'inbox');
+    showView(viewFromHash());
     loadQueue(false);
   }
 
@@ -692,18 +744,225 @@ function createKommoSimulator() {
   }
   $('funnel-body').addEventListener('click', e => { const b = e.target.closest('[data-days]'); if (b) { S.days = +b.dataset.days; loadFunnel(); } });
 
+  /* ---------------- avaliação ---------------- */
+  const EVAL_N = 100;
+  const who = m => m.direction === 'incoming' ? 'p' : m.author === 'WhatsApp Business' ? 'w' : m.author_type === 'bot' ? 'r' : 'k';
+  const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+  const leadUrl = id => S.mode === 'real' && S.account && https(S.account.url) && id ? S.account.url.replace(/\/$/, '') + '/leads/detail/' + id : null;
+  const qKey = c => c.id + ':' + (c.msgs && c.msgs.length ? c.msgs[c.msgs.length - 1].id : '');
+  S.q = {};
+
+  // Turnos: o paciente escreve (uma ou mais mensagens) até a recepção responder. O robô não fecha o turno.
+  function analyze(msgs) {
+    const out = { k: 0, w: 0, r: 0 }, delays = []; let cur = null, nIn = 0;
+    for (const m of msgs) {
+      const t = Date.parse(m.created_at), c = who(m);
+      if (c === 'p') { nIn++; if (!cur) cur = { start: t, texts: [] }; cur.texts.push(m.kind === 'text' ? m.text || '' : ''); continue; }
+      out[c]++;
+      if (!cur || c === 'r') continue;
+      delays.push(t - cur.start); cur = null;
+    }
+    const pending = cur ? { since: cur.start, done: cur.texts.every(x => probablyDone(x)) } : null;
+    return { nIn, out, delays, pending };
+  }
+
+  async function loadEval() {
+    const seq = ++S.eseq, body = $('eval-body');
+    S.evLoading = true;
+    const prog = (txt, f) => { if (seq === S.eseq) body.innerHTML = `<p class="loading">${esc(txt)}</p><div class="prog"><i style="width:${Math.round(f * 100)}%"></i></div>`; };
+    prog('Procurando as últimas conversas com mensagem de paciente…', 0);
+    try {
+      const found = new Map(); let page = 1;
+      for (let n = 0; n < 40 && found.size < EVAL_N; n++) {
+        const r = await call('list_events', { types: ['incoming_chat_message'], limit: 100, page });
+        for (const e of r.events || []) {
+          const mm = /conversation (\d+)/.exec(e.after || ''); if (!mm || found.size >= EVAL_N) continue;
+          const id = +mm[1]; if (found.has(id)) continue;
+          found.set(id, { id, lead: e.entity_type === 'lead' ? e.entity_id : null, channel: ((/message in ([^,]+),/.exec(e.after || '')) || [])[1], lastIn: e.created_at });
+        }
+        prog(`Procurando conversas… ${found.size} de ${EVAL_N}`, found.size / EVAL_N * .2);
+        if (!r.has_more) break;
+        page = r.next_page || page + 1;
+      }
+      const convs = [...found.values()]; let done = 0;
+      await Promise.all(convs.map(c => call('read_messages', { talk_id: c.id, limit: 50 }).then(r => {
+        c.msgs = (r.messages || []).slice().reverse(); c.partial = !!r.has_more; c.a = analyze(c.msgs);
+        c.name = (c.msgs.find(m => m.direction === 'incoming') || {}).author || 'Paciente';
+        c.last = c.msgs.length ? c.msgs[c.msgs.length - 1].created_at : c.lastIn;
+      }, e => { c.err = e; }).finally(() => prog(`Lendo mensagens… ${++done} de ${convs.length} conversas`, .2 + done / convs.length * .8))));
+      if (seq !== S.eseq) return;
+      S.ev = { convs, at: new Date() };
+      renderEval();
+    } catch (e) { if (seq === S.eseq) body.innerHTML = errBox(e, 'ler as conversas'); }
+    finally { if (seq === S.eseq) S.evLoading = false; }
+  }
+
+  const fmtPct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const nota1 = x => x == null ? '—' : x.toFixed(1).replace('.', ',');
+  function evalStats() {
+    const ok = S.ev.convs.filter(c => c.a);
+    const delays = ok.flatMap(c => c.a.delays), waiting = ok.filter(c => c.a.pending && !c.a.pending.done);
+    const out = ok.reduce((t, c) => ({ k: t.k + c.a.out.k, w: t.w + c.a.out.w, r: t.r + c.a.out.r }), { k: 0, w: 0, r: 0 });
+    const outN = out.k + out.w + out.r, fast = delays.filter(d => d <= 36e5).length;
+    const qs = ok.map(c => S.q[qKey(c)]).filter(Boolean);
+    const rate = f => { const v = qs.filter(q => q[f] !== 'na'); return { n: v.filter(q => q[f] === 'sim').length, of: v.length }; };
+    return { ok, delays, waiting, out, outN, fast, turns: delays.length + waiting.length, qs, avg: qs.length ? qs.reduce((a, q) => a + q.nota, 0) / qs.length : null,
+      resp: rate('respondeu'), next: rate('proximo_passo'), cad: rate('cadastro'), low: qs.filter(q => q.nota <= 5).length,
+      evaluable: ok.filter(c => c.a.out.k + c.a.out.w > 0) };
+  }
+  const label = { sim: 'sim', parcial: 'parcial', nao: 'não', na: 'não se aplica', bom: 'bom', ok: 'ok', ruim: 'ruim' };
+
+  function convHtml(c) {
+    if (!c.a) return `<details class="conv"><summary><span class="cn"><b>Conversa ${esc(c.id)}</b><small>${esc(errText(c.err))}</small></span><span></span><span></span><span></span><span class="nota none">—</span></summary></details>`;
+    const a = c.a, q = S.q[qKey(c)], med = median(a.delays);
+    const state = a.pending ? (a.pending.done ? '<span class="chip">Provável encerramento</span>' : `<span class="chip warn">Aguardando há ${esc(ago(new Date(a.pending.since).toISOString()))}</span>`)
+      : a.delays.length ? '<span class="chip">Respondida</span>' : '<span class="chip">Sem turno do paciente</span>';
+    const whoTxt = [['k', 'Kommo'], ['w', 'WA Business'], ['r', 'Robô']].filter(([k]) => a.out[k]).map(([k, n]) => `${n} ${a.out[k]}`).join(' · ') || 'ninguém';
+    const notaHtml = q ? `<span class="nota${q.nota <= 5 ? ' low' : ''}">${q.nota}</span>` : `<span class="nota none" title="${a.out.k + a.out.w ? 'Ainda não avaliada' : 'Sem resposta da recepção'}">—</span>`;
+    const evalHtml = q
+      ? `<p><b>${esc(q.resumo)}</b></p>
+         <p>Respondeu ao que foi perguntado: ${label[q.respondeu]} · Informação completa: ${label[q.completa]} · Próximo passo: ${label[q.proximo_passo]} · Dados de cadastro: ${label[q.cadastro || 'na']} · Tom: ${label[q.tom]}</p>
+         ${q.melhoria ? `<p>Melhoria: ${esc(q.melhoria)}</p>` : ''}${q.trecho ? `<blockquote>${esc(q.trecho)}</blockquote>` : ''}`
+      : `<p class="muted">${a.out.k + a.out.w ? 'Ainda não avaliada pelo Claude.' : 'Sem resposta da recepção nas mensagens lidas: não há o que avaliar.'}</p>`;
+    const mini = c.msgs.slice(-4).map(m => { const t = who(m); return `<div><b>${t === 'p' ? 'Paciente' : t === 'r' ? 'Robô' : 'Recepção'}</b> · ${esc(fmt(m.created_at))}: ${m.kind === 'text' && m.text ? esc(m.text.length > 280 ? m.text.slice(0, 280) + '…' : m.text) : '<i>anexo</i>'}</div>`; }).join('');
+    const url = leadUrl(c.lead);
+    return `<details class="conv" data-conv="${esc(c.id)}"><summary>
+        <span class="cn"><b>${esc(c.name)}</b><small>${esc(ch(c.channel))} · última mensagem ${esc(fmt(c.last))}</small></span>
+        <span>${state}</span><span>${esc(dur(med))}</span><span class="muted">${esc(whoTxt)}</span>${notaHtml}</summary>
+      <div class="cbody">${evalHtml}${c.partial ? '<p class="muted">Lidas as 50 mensagens mais recentes desta conversa.</p>' : ''}
+        <div class="mini">${mini}</div>
+        <div class="row">${c.lead ? `<button data-open-lead="${esc(c.lead)}">Abrir em Conversas</button>` : ''}${url ? `<a class="btnlink" href="${esc(url)}" target="_blank" rel="noopener">Abrir no Kommo</a>` : ''}</div></div></details>`;
+  }
+
+  async function renderEval() {
+    const E = S.ev, st = evalStats(), body = $('eval-body');
+    const sample = await (S.sampleP || Promise.resolve(null)).catch(() => null);
+    const openIds = new Set([...document.querySelectorAll('#eval-body details[open]')].map(d => d.dataset.conv));
+    const medAll = median(st.delays);
+    const span = st.ok.length ? `de ${fmt(st.ok.reduce((m, c) => c.last < m ? c.last : m, st.ok[0].last))} a ${fmt(st.ok.reduce((m, c) => c.last > m ? c.last : m, st.ok[0].last))}` : '';
+    const notEval = st.evaluable.filter(c => !S.q[qKey(c)]).length;
+    const qBtn = !sample ? `<span class="st">A avaliação pelo Claude só funciona com a página aberta no Claude.</span>`
+      : S.qRun ? `<button id="q-stop">Parar avaliação</button><span class="st" id="q-st">${esc(S.qRun.status || '')}</span>`
+      : `<button class="pri" id="q-run"${notEval ? '' : ' disabled'}>${notEval ? `Avaliar ${notEval} conversa${notEval > 1 ? 's' : ''} com o Claude` : 'Todas avaliadas'}</button>
+         <span class="st">${S.qErr ? esc(S.qErr) : 'Só para a avaliação, CPF, CEP, telefone e e-mail vão ao Claude como rótulos ([CPF], [e-mail]…); a página mostra tudo completo. Nada fica salvo.'}</span>`;
+    body.innerHTML = `
+      <div class="fhead">
+        <h2>Recepção responde em ${esc(dur(medAll))} (mediana); ${st.waiting.length} conversa${st.waiting.length === 1 ? '' : 's'} esperando resposta</h2>
+        <p>Últimas ${st.ok.length} conversas com mensagem de paciente, ${esc(span)}. Lidas agora da Kommo${S.mode === 'demo' ? ' — <b>dados fictícios</b>' : ''}.
+          Recepção é quem responde pelo Kommo ou como “WhatsApp Business”; o robô não conta como resposta.</p>
+      </div>
+      <div class="figs">
+        <div class="fig"><b>${esc(dur(medAll))}</b><span>mediana até a resposta da recepção (${st.delays.length} mensagens de paciente respondidas)</span></div>
+        <div class="fig"><b>${fmtPct(st.fast, st.turns)}</b><span>respondidas em até 1 hora</span></div>
+        <div class="fig acc"><b>${st.waiting.length}</b><span>esperando resposta agora (fora agradecimentos)</span></div>
+        <div class="fig"><b>${fmtPct(st.out.k, st.outN)}</b><span>das mensagens enviadas saíram pelo Kommo · ${fmtPct(st.out.w, st.outN)} WA Business · ${fmtPct(st.out.r, st.outN)} robô</span></div>
+      </div>
+      <div class="figs" style="margin-top:0;border-top-width:1px">
+        <div class="fig${st.avg != null && st.avg < 7 ? ' acc' : ''}"><b>${nota1(st.avg)}</b><span>nota média de qualidade (${st.qs.length} de ${st.evaluable.length} avaliadas)</span></div>
+        <div class="fig"><b>${fmtPct(st.resp.n, st.resp.of)}</b><span>responderam ao que o paciente perguntou</span></div>
+        <div class="fig"><b>${fmtPct(st.next.n, st.next.of)}</b><span>conduziram ao agendamento ou ao próximo passo</span></div>
+        <div class="fig"><b>${fmtPct(st.cad.n, st.cad.of)}</b><span>pediram os dados de cadastro quando o paciente quis agendar</span></div>
+        <div class="fig${st.low ? ' acc' : ''}"><b>${st.qs.length ? st.low : '—'}</b><span>conversas com nota 5 ou menos</span></div>
+      </div>
+      <div class="qbar">${qBtn}${st.qs.length ? '<button id="q-copy">Copiar relatório</button>' : ''}</div>
+      <div class="convs" role="list">
+        <div class="convhead"><span>Paciente</span><span>Situação</span><span>Resposta (mediana)</span><span>Quem respondeu</span><span style="text-align:right">Nota</span></div>
+        ${E.convs.slice().sort((x, y) => String(y.last || '').localeCompare(String(x.last || ''))).map(convHtml).join('')}
+      </div>`;
+    openIds.forEach(id => { const d = body.querySelector(`details[data-conv="${CSS.escape(id)}"]`); if (d) d.open = true; });
+  }
+
+  // Só para o texto enviado ao Claude: a página mostra os dados completos. O rótulo diz que tipo de dado havia.
+  const mask = t => String(t || '').replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[e-mail]')
+    .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '[CPF]').replace(/\b\d{5}-\d{3}\b/g, '[CEP]')
+    .replace(/\+?\d[\d .\-()]{6,}\d/g, '[telefone ou documento]');
+  const transcript = c => c.msgs.slice(-30).map(m => {
+    const t = who(m), tag = t === 'p' ? 'Paciente' : t === 'r' ? 'Robô' : 'Recepção';
+    return `[${tag} ${fmt(m.created_at)}] ${m.kind === 'text' && m.text ? mask(m.text).slice(0, 600) : '[anexo]'}`;
+  }).join('\n');
+  const PROMPT = `Você avalia a qualidade do atendimento da recepção de uma clínica de dermatologia em conversas de WhatsApp e Instagram.
+Avalie só as mensagens marcadas [Recepção]. As marcadas [Robô] são automáticas: não as avalie, mas use como contexto. Os dados pessoais foram trocados por rótulos ([CPF], [CEP], [e-mail], [telefone ou documento]): um rótulo indica que o dado foi enviado.
+Para cada conversa devolva um objeto com:
+- "id": o número da conversa, igual ao recebido
+- "nota": inteiro de 0 a 10 para a qualidade das respostas da recepção
+- "respondeu": "sim", "parcial", "nao" ou "na" (a recepção respondeu ao que o paciente perguntou?)
+- "completa": "sim", "parcial", "nao" ou "na" (passou as informações necessárias, como valor, horário, local, pagamento ou preparo, quando o paciente pediu?)
+- "proximo_passo": "sim", "nao" ou "na" (conduziu ao agendamento ou deixou claro o próximo passo?)
+- "cadastro": "sim", "nao" ou "na" (quando o paciente quis agendar, a recepção pediu ou recebeu os dados de cadastro para o agendamento e a nota fiscal: nome completo, CPF, data de nascimento, e-mail, CEP?)
+- "tom": "bom", "ok" ou "ruim"
+- "resumo": uma frase sobre o atendimento
+- "melhoria": uma frase com a mudança prática mais útil, ou "" se não houver
+- "trecho": citação literal de até 120 caracteres de uma mensagem da [Recepção] que justifique a nota
+Não avalie a demora: o tempo de resposta é medido à parte. Não invente fatos que não estão na conversa.
+Responda somente com um array JSON, um objeto por conversa, na mesma ordem.`;
+  const pick = (v, list) => list.includes(v) ? v : 'na';
+  function clean(x) {
+    const nota = Math.max(0, Math.min(10, Math.round(Number(x.nota))));
+    if (!Number.isFinite(nota)) return null;
+    const s = v => String(v ?? '').slice(0, 400);
+    return { nota, respondeu: pick(x.respondeu, ['sim', 'parcial', 'nao', 'na']), completa: pick(x.completa, ['sim', 'parcial', 'nao', 'na']),
+      proximo_passo: pick(x.proximo_passo, ['sim', 'nao', 'na']), cadastro: pick(x.cadastro, ['sim', 'nao', 'na']), tom: ['bom', 'ok', 'ruim'].includes(x.tom) ? x.tom : 'ok',
+      resumo: s(x.resumo), melhoria: s(x.melhoria), trecho: s(x.trecho).slice(0, 160) };
+  }
+  async function runQuality() {
+    const sample = await S.sampleP; if (!sample) return;
+    const todo = evalStats().evaluable.filter(c => !S.q[qKey(c)]);
+    const ctl = new AbortController(); S.qRun = { ctl, status: '' }; S.qErr = null;
+    const BATCH = 8; let done = 0;
+    try {
+      for (let i = 0; i < todo.length; i += BATCH) {
+        if (ctl.signal.aborted) break;
+        const part = todo.slice(i, i + BATCH);
+        S.qRun.status = `Avaliando… ${done} de ${todo.length}`; renderEval();
+        const input = PROMPT + '\n\n' + part.map(c => `Conversa ${c.id}:\n${transcript(c)}`).join('\n\n');
+        const res = await sample.json(input, { modelTier: 'default', signal: ctl.signal });
+        const arr = Array.isArray(res) ? res : (res && Array.isArray(res.conversas) ? res.conversas : []);
+        for (const x of arr) { const c = part.find(p => String(p.id) === String(x && x.id)); const q = c && clean(x); if (q) S.q[qKey(c)] = q; }
+        done += part.length;
+      }
+    } catch (e) {
+      if (!ctl.signal.aborted) S.qErr = e && e.code === 'rate_limited' ? 'O Claude pediu uma pausa (limite de uso). Tente de novo em alguns minutos; o que já foi avaliado ficou.'
+        : e && e.code === 'not_granted' ? 'A avaliação pelo Claude não foi permitida para esta página.' : 'A avaliação parou: ' + ((e && e.message) || 'erro inesperado') + '. O que já foi avaliado ficou.';
+    } finally { S.qRun = null; renderEval(); }
+  }
+  function reportText() {
+    const st = evalStats();
+    const lines = [`Avaliação do atendimento — ${st.ok.length} conversas (${S.mode === 'demo' ? 'dados fictícios, ' : ''}${new Date().toLocaleString('pt-BR')})`,
+      `Mediana até a resposta da recepção: ${dur(median(st.delays))}; respondidas em até 1 h: ${fmtPct(st.fast, st.turns)}; esperando agora: ${st.waiting.length}`,
+      `Mensagens enviadas: Kommo ${fmtPct(st.out.k, st.outN)}, WA Business ${fmtPct(st.out.w, st.outN)}, robô ${fmtPct(st.out.r, st.outN)}`,
+      `Nota média: ${nota1(st.avg)} (${st.qs.length} avaliadas); responderam ao perguntado: ${fmtPct(st.resp.n, st.resp.of)}; próximo passo: ${fmtPct(st.next.n, st.next.of)}; dados de cadastro: ${fmtPct(st.cad.n, st.cad.of)}; nota até 5: ${st.low}`, ''];
+    st.ok.filter(c => S.q[qKey(c)]).sort((a, b) => S.q[qKey(a)].nota - S.q[qKey(b)].nota)
+      .forEach(c => { const q = S.q[qKey(c)]; lines.push(`${q.nota} — conversa ${c.id}: ${q.resumo}${q.melhoria ? ' Melhoria: ' + q.melhoria : ''}`); });
+    return lines.join('\n');
+  }
+  $('eval-body').addEventListener('click', async e => {
+    if (e.target.closest('#q-run')) return runQuality();
+    if (e.target.closest('#q-stop')) { if (S.qRun) S.qRun.ctl.abort(); return; }
+    const cp = e.target.closest('#q-copy');
+    if (cp) { try { await navigator.clipboard.writeText(reportText()); cp.textContent = 'Copiado'; } catch { cp.textContent = 'Não foi possível copiar'; } setTimeout(() => { cp.textContent = 'Copiar relatório'; }, 2500); return; }
+    const o = e.target.closest('[data-open-lead]');
+    if (o) {
+      const id = +o.dataset.openLead; o.disabled = true;
+      try { const x = await leadCtx(id); const cid = (x.lead && x.lead.main_contact_id) || ((x.lead && x.lead.contact_ids) || [])[0] || ((x.contacts || [])[0] || {}).id;
+        location.hash = 'conversas'; showView('inbox'); if (cid) openContact(cid, id); else openLeadOnly(id); }
+      catch (err) { o.textContent = errText(err); }
+    }
+  });
+
   /* ---------------- navegação ---------------- */
+  const VIEWS = { inbox: 'conversas', funnel: 'funil', eval: 'avaliacao' };
+  const viewFromHash = () => Object.keys(VIEWS).find(k => '#' + VIEWS[k] === location.hash) || 'inbox';
   function showView(v) {
     S.view = v;
-    $('inbox').classList.toggle('hidden', v !== 'inbox'); $('funnel').classList.toggle('hidden', v !== 'funnel');
-    $('tab-inbox').setAttribute('aria-selected', v === 'inbox'); $('tab-funnel').setAttribute('aria-selected', v === 'funnel');
+    for (const k of Object.keys(VIEWS)) { $(k).classList.toggle('hidden', v !== k); $('tab-' + k).setAttribute('aria-selected', v === k); }
     if (v === 'funnel') loadFunnel();
+    if (v === 'eval' && !S.ev && !S.evLoading) loadEval();
   }
-  $('tab-inbox').onclick = () => { if (S.mode) { location.hash = 'conversas'; showView('inbox'); } };
-  $('tab-funnel').onclick = () => { if (S.mode) { location.hash = 'funil'; showView('funnel'); } };
-  addEventListener('hashchange', () => { if (S.mode) showView(location.hash === '#funil' ? 'funnel' : 'inbox'); });
+  for (const k of Object.keys(VIEWS)) $('tab-' + k).onclick = () => { if (S.mode) { location.hash = VIEWS[k]; showView(k); } };
+  addEventListener('hashchange', () => { if (S.mode) showView(viewFromHash()); });
   $('refresh').onclick = () => {
     if (S.view === 'funnel') return loadFunnel();
+    if (S.view === 'eval') return loadEval();
     loadQueue(true);
     if (S.contact) openContact(S.contact, S.leadHint);
   };

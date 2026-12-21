@@ -145,3 +145,12 @@ conversas só com disparo de robô ficam de fora). Para cada uma, lidas as 50 me
 
 Testado em navegador com conector e Claude simulados (o Claude simulado devolve notas falsas: testa o fluxo,
 não a qualidade das notas). Não testado: a avaliação com o Claude de verdade e o tempo de leitura com 100 conversas reais.
+
+### Ajustes depois do primeiro uso real (21/12/2026)
+
+- Conferido numa conversa real: o autor "WhatsApp Business" é a recepção digitando pelo app do WhatsApp
+  (respostas como "Dia 15 não temos mais vaga"), não um robô. A conversa deixou de marcá-lo como "automático".
+- Respostas a lembretes ("Boa tarde. Sim, confirmado", "Yes") e figurinhas passam a contar como provável
+  encerramento. Uma saudação sozinha ("Bom dia") continua pedindo resposta.
+- Celular: a fila e a conversa aparecem uma de cada vez, com "Voltar à fila"; na Avaliação, os números de cada
+  conversa ganharam rótulo ("Resposta típica", "Mensagens enviadas").

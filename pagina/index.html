@@ -64,6 +64,7 @@ form.search input{flex:1;border:1px solid var(--line);border-radius:8px;padding:
 
 #thread{background:var(--bg)}
 .target{background:var(--panel);border-bottom:1px solid var(--line);padding:12px 16px}
+.target .back,.backbar{display:none}
 .target h2{font-size:22px;margin:0 0 4px;line-height:1.1}
 .banner{margin:8px 0 0;padding:8px 10px;border-radius:8px;font-size:14px;background:var(--acc-soft);color:var(--ink)}
 .banner b{color:var(--acc)}
@@ -141,7 +142,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:640px){.convhead{display:none}.conv summary{grid-template-columns:minmax(0,1fr) 44px}.conv summary>.cn{grid-column:1}.conv summary>.nota{grid-column:2;grid-row:1}.conv summary>span:not(.cn):not(.nota){grid-column:1}}
 @media(max-width:980px){#inbox{grid-template-columns:280px minmax(0,1fr)}#lead{display:none}}
 @media(max-width:640px){
-  #inbox{grid-template-columns:1fr;grid-template-rows:minmax(200px,38vh) minmax(0,1fr)}
+  #inbox{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
+  #inbox.reading>.col:first-child,#inbox:not(.reading)>#thread{display:none}
+  .target .back{display:inline-flex;margin:0 0 8px}.backbar{display:block;padding:12px 16px 0}
+  .conv summary>[data-l]:not(:empty)::before{content:attr(data-l);color:var(--muted)}
   .col+.col{border-left:0;border-top:1px solid var(--line)}
   .msg{max-width:92%}
   .bars{grid-template-columns:minmax(0,1fr) 44px}.bars .track{grid-column:1/-1;order:3}
@@ -490,13 +494,15 @@ function createKommoSimulator() {
 
   /* ---------------- fila ---------------- */
   const COURTESY = new Set(('ok okay oki okk obrigado obrigada obrigadao obrigados obrigadas obg obgd brigado brigada muito muitissimo valeu vlw tudo certo certinho ' +
-    'entendi perfeito combinado eu q que agradeco agradecemos nos gracias muchas thanks thank you ta bom beleza blz show nao de nada otimo pelo retorno ah imagina disponha joia e').split(' '));
+    'entendi perfeito combinado eu q que agradeco agradecemos nos gracias muchas thanks thank you ta bom beleza blz show nao de nada otimo pelo retorno ah imagina disponha joia e ' +
+    'sim yes si confirmado confirmada confirmados confirmo confirmadissimo ciente isso exato maravilha otima grata grato agradecida agradecido abraco abracos bjs beijos ate la entao').split(' '));
+  const GREET = new Set('boa bom tarde dia noite ola oi'.split(' '));
   function probablyDone(text) {
     const t = String(text || '').trim();
     if (!t) return false; // anexo sem texto: pode pedir resposta
     const words = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]+/g, ' ').trim().split(' ').filter(Boolean);
     if (!words.length) return true; // só emoji ou pontuação
-    return words.length <= 6 && words.every(w => COURTESY.has(w));
+    return words.length <= 8 && words.every(w => COURTESY.has(w) || GREET.has(w)) && words.some(w => COURTESY.has(w) && !GREET.has(w));
   }
   let raf = 0; const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderList(); }); };
 
@@ -567,8 +573,8 @@ function createKommoSimulator() {
 
   /* ---------------- conversa ---------------- */
   async function openContact(contact, leadHint) {
-    const seq = ++S.seq; S.contact = contact; S.leadHint = leadHint; renderListSel();
-    $('thread').innerHTML = '<p class="loading">Lendo o histórico…</p>'; $('lead').innerHTML = '';
+    const seq = ++S.seq; S.contact = contact; S.leadHint = leadHint; renderListSel(); $('inbox').classList.add('reading');
+    $('thread').innerHTML = '<div class="backbar"><button class="back" data-back>← Voltar à fila</button></div><p class="loading">Lendo o histórico…</p>'; $('lead').innerHTML = '';
     try {
       const r = await call('list_conversations', { contact_id: contact, limit: 50 });
       const all = (r.conversations || []).slice().sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
@@ -582,12 +588,12 @@ function createKommoSimulator() {
       talks.forEach((t, i) => { msgs[t.id] = (pages[i].messages || []).slice().reverse(); more[t.id] = pages[i].has_more ? (pages[i].next_page || 2) : 0; });
       S.thread = { contact, talks: talks.slice().reverse(), older: all.length - talks.length + (r.has_more ? 1 : 0), moreTalks: !!r.has_more, msgs, more, ctxs };
       renderThread(true); renderLead();
-    } catch (e) { if (seq === S.seq) $('thread').innerHTML = errBox(e, 'ler a conversa'); }
+    } catch (e) { if (seq === S.seq) $('thread').innerHTML = '<div class="backbar"><button class="back" data-back>← Voltar à fila</button></div>' + errBox(e, 'ler a conversa'); }
   }
   async function openLeadOnly(id) {
-    const seq = ++S.seq; S.contact = null; renderListSel();
+    const seq = ++S.seq; S.contact = null; renderListSel(); $('inbox').classList.add('reading');
     try { const ctx = await leadCtx(id); if (seq !== S.seq) return; S.thread = { contact: null, talks: [], msgs: {}, more: {}, older: 0, ctxs: [ctx] }; renderThread(true); renderLead(); }
-    catch (e) { if (seq === S.seq) $('thread').innerHTML = errBox(e, 'ler o lead'); }
+    catch (e) { if (seq === S.seq) $('thread').innerHTML = '<div class="backbar"><button class="back" data-back>← Voltar à fila</button></div>' + errBox(e, 'ler o lead'); }
   }
   function renderListSel() { document.querySelectorAll('#list .item').forEach(b => b.setAttribute('aria-current', String(+b.dataset.contact === S.contact && !!b.dataset.contact))); }
 
@@ -595,10 +601,11 @@ function createKommoSimulator() {
   const kommoLink = (url, label) => S.mode === 'real' && https(url)
     ? `<a class="btnlink" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`
     : `<span class="muted">${esc(label)} (indisponível com dados fictícios)</span>`;
+  function kindName(m) { return m.kind === 'sticker' ? 'Figurinha' : m.has_attachment || m.kind === 'file' ? 'Anexo' : 'Mensagem sem texto'; }
   function msgHtml(m) {
     const out = m.direction === 'outgoing';
-    const body = m.kind === 'text' && m.text != null ? esc(m.text) : `<i>${m.has_attachment ? 'Anexo' : 'Mensagem sem texto'} — abra no Kommo para ver</i>`;
-    const who = out ? esc(m.author || '') + (m.author_type === 'bot' ? ' (automático)' : '') + ' · ' : '';
+    const body = m.kind === 'text' && m.text != null ? esc(m.text) : `<i>${kindName(m)} — abra no Kommo para ver</i>`;
+    const who = out ? esc(m.author || '') + (m.author === 'WhatsApp Business' ? ' (recepção)' : m.author_type === 'bot' ? ' (automático)' : '') + ' · ' : '';
     return `<div class="msg${out ? ' out' : ''}">${body}<small>${who}${esc(fmt(m.created_at))}</small></div>`;
   }
   function renderThread(scroll) {
@@ -623,7 +630,7 @@ function createKommoSimulator() {
       body += (T.msgs[t.id] || []).map(msgHtml).join('') || '<div class="sep">sem mensagens</div>';
     }
     const links = T.ctxs.length ? T.ctxs.map(x => kommoLink(x.lead.url, T.ctxs.length > 1 ? 'Responder no Kommo · ' + x.lead.name : 'Responder no Kommo')).join('') : '<span class="muted">Sem lead vinculado.</span>';
-    $('thread').innerHTML = `<div class="target">${head}</div><div class="msgs" id="msgs">${body}</div>
+    $('thread').innerHTML = `<div class="target"><button class="back" data-back>← Voltar à fila</button>${head}</div><div class="msgs" id="msgs">${body}</div>
       <div class="reply">Nesta etapa a página só lê. A resposta continua pelo chat do Kommo, no lead certo:<div class="row">${links}</div></div>`;
     if (scroll) $('msgs').scrollTop = 1e9;
   }
@@ -757,7 +764,7 @@ function createKommoSimulator() {
     const out = { k: 0, w: 0, r: 0 }, delays = []; let cur = null, nIn = 0;
     for (const m of msgs) {
       const t = Date.parse(m.created_at), c = who(m);
-      if (c === 'p') { nIn++; if (!cur) cur = { start: t, texts: [] }; cur.texts.push(m.kind === 'text' ? m.text || '' : ''); continue; }
+      if (c === 'p') { nIn++; if (!cur) cur = { start: t, texts: [] }; cur.texts.push(m.kind === 'text' ? m.text || '' : m.kind === 'sticker' ? '👍' : ''); continue; }
       out[c]++;
       if (!cur || c === 'r') continue;
       delays.push(t - cur.start); cur = null;
@@ -824,11 +831,11 @@ function createKommoSimulator() {
          <p>Respondeu ao que foi perguntado: ${label[q.respondeu]} · Informação completa: ${label[q.completa]} · Próximo passo: ${label[q.proximo_passo]} · Dados de cadastro: ${label[q.cadastro || 'na']} · Tom: ${label[q.tom]}</p>
          ${q.melhoria ? `<p>Melhoria: ${esc(q.melhoria)}</p>` : ''}${q.trecho ? `<blockquote>${esc(q.trecho)}</blockquote>` : ''}`
       : `<p class="muted">${a.out.k + a.out.w ? 'Ainda não avaliada pelo Claude.' : 'Sem resposta da recepção nas mensagens lidas: não há o que avaliar.'}</p>`;
-    const mini = c.msgs.slice(-4).map(m => { const t = who(m); return `<div><b>${t === 'p' ? 'Paciente' : t === 'r' ? 'Robô' : 'Recepção'}</b> · ${esc(fmt(m.created_at))}: ${m.kind === 'text' && m.text ? esc(m.text.length > 280 ? m.text.slice(0, 280) + '…' : m.text) : '<i>anexo</i>'}</div>`; }).join('');
+    const mini = c.msgs.slice(-4).map(m => { const t = who(m); return `<div><b>${t === 'p' ? 'Paciente' : t === 'r' ? 'Robô' : 'Recepção'}</b> · ${esc(fmt(m.created_at))}: ${m.kind === 'text' && m.text ? esc(m.text.length > 280 ? m.text.slice(0, 280) + '…' : m.text) : '<i>' + kindName(m).toLowerCase() + '</i>'}</div>`; }).join('');
     const url = leadUrl(c.lead);
     return `<details class="conv" data-conv="${esc(c.id)}"><summary>
         <span class="cn"><b>${esc(c.name)}</b><small>${esc(ch(c.channel))} · última mensagem ${esc(fmt(c.last))}</small></span>
-        <span>${state}</span><span>${esc(dur(med))}</span><span class="muted">${esc(whoTxt)}</span>${notaHtml}</summary>
+        <span>${state}</span><span data-l="Resposta típica: ">${esc(dur(med))}</span><span class="muted" data-l="Mensagens enviadas: ">${esc(whoTxt)}</span>${notaHtml}</summary>
       <div class="cbody">${evalHtml}${c.partial ? '<p class="muted">Lidas as 50 mensagens mais recentes desta conversa.</p>' : ''}
         <div class="mini">${mini}</div>
         <div class="row">${c.lead ? `<button data-open-lead="${esc(c.lead)}">Abrir em Conversas</button>` : ''}${url ? `<a class="btnlink" href="${esc(url)}" target="_blank" rel="noopener">Abrir no Kommo</a>` : ''}</div></div></details>`;
@@ -878,7 +885,7 @@ function createKommoSimulator() {
     .replace(/\+?\d[\d .\-()]{6,}\d/g, '[telefone ou documento]');
   const transcript = c => c.msgs.slice(-30).map(m => {
     const t = who(m), tag = t === 'p' ? 'Paciente' : t === 'r' ? 'Robô' : 'Recepção';
-    return `[${tag} ${fmt(m.created_at)}] ${m.kind === 'text' && m.text ? mask(m.text).slice(0, 600) : '[anexo]'}`;
+    return `[${tag} ${fmt(m.created_at)}] ${m.kind === 'text' && m.text ? mask(m.text).slice(0, 600) : '[' + kindName(m).toLowerCase() + ']'}`;
   }).join('\n');
   const PROMPT = `Você avalia a qualidade do atendimento da recepção de uma clínica de dermatologia em conversas de WhatsApp e Instagram.
 Avalie só as mensagens marcadas [Recepção]. As marcadas [Robô] são automáticas: não as avalie, mas use como contexto. Os dados pessoais foram trocados por rótulos ([CPF], [CEP], [e-mail], [telefone ou documento]): um rótulo indica que o dado foi enviado.
@@ -948,6 +955,8 @@ Responda somente com um array JSON, um objeto por conversa, na mesma ordem.`;
       catch (err) { o.textContent = errText(err); }
     }
   });
+
+  $('thread').addEventListener('click', e => { if (e.target.closest('[data-back]')) { $('inbox').classList.remove('reading'); const b = document.querySelector('#list .item[aria-current=true]'); if (b) b.focus(); } });
 
   /* ---------------- navegação ---------------- */
   const VIEWS = { inbox: 'conversas', funnel: 'funil', eval: 'avaliacao' };
